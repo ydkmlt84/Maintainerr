@@ -30,7 +30,9 @@ export class TracearrGetterService {
 
       const history = this.historyFor(index, item)
       if (!history) return undefined
-      if (history.length === 0 && this.beforeCoverage(item, index)) {
+      // A matching row proves only that one play is known. It does not prove
+      // that counts, viewers, or dates are complete before snapshot coverage.
+      if (this.beforeCoverage(item, index) || index.hasUnidentifiedRows) {
         return undefined
       }
       const collection = ruleGroup?.collection?.id
@@ -66,11 +68,10 @@ export class TracearrGetterService {
         default:
           return null
       }
-    } catch (error) {
+    } catch {
       this.logger.warn(
         `Tracearr getter failed for '${item.title}' (${item.id}); evaluation is indeterminate`,
       )
-      this.logger.debug(error)
       return undefined
     }
   }

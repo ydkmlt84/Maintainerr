@@ -41,17 +41,30 @@ shared with Tracearr so parallel rules use the same completion threshold.
 
 ## Fail-closed behavior
 
-Tracearr history is fetched as a bounded, server-scoped cursor sweep rather than
-one request per media item. The snapshot is discarded when authentication,
+Tracearr history is fetched once per rule execution (and once per **Test
+Media** request) as a bounded, server-scoped cursor sweep rather than one
+request per media item. Concurrent evaluations coalesce the fetch but retain
+an execution-scoped snapshot. The snapshot is discarded when authentication,
 timeouts, parsing, server verification, user mapping, cursor completion, record
 limits, or cache generation checks fail. Items older than the earliest reliable
-Tracearr history row are indeterminate when no matching history exists.
+Tracearr history row are indeterminate even when some matching history exists;
+one known play does not prove that historical counts or viewers are complete.
+Snapshots containing plays that Tracearr could not associate with a rating key
+are also treated as indeterminate.
 
 An indeterminate Tracearr result quarantines that media item after all AND/OR
 rule grouping. It therefore cannot survive through another matching rule,
 negation, an empty watcher list, a zero count, or a default date. Existing
-collection membership is preserved because indeterminate items are absent from
-the actionable result.
+collection membership is preserved through an explicit indeterminate-ID set.
+The collection is marked blocked until a later complete evaluation, and the
+collection worker skips deletion, unmonitoring, and other destructive actions
+while that marker is set. Indeterminate media that is not already present is
+not added.
+
+Tracearr can only establish coverage represented by its retained/imported
+history. If history was imported with gaps or was pruned before Maintainerr
+connected, Maintainerr cannot reconstruct those missing events; keep destructive
+actions disabled until coverage has been independently verified.
 
 ## Safe comparison with Tautulli
 
@@ -71,10 +84,12 @@ the actionable result.
 
 Disable Tracearr-dependent rule groups first. Remove the integration from
 **Settings → Tracearr**, then deploy the previous application version. The
-database migration is additive, so the three nullable Tracearr columns may be
-left in place safely. If a strict schema rollback is required, back up the
-database and run the TypeORM migration revert command once; this removes only
-`tracearr_url`, `tracearr_api_key`, and `tracearr_server_id`.
+database migrations are additive, so the nullable Tracearr settings and the
+collection safety marker may be left in place safely. If a strict schema
+rollback is required, back up the database, stop Maintainerr, and revert the
+two Tracearr migrations in reverse order. The first revert removes only
+`collection.ruleEvaluationBlocked`; the second removes only `tracearr_url`,
+`tracearr_api_key`, and `tracearr_server_id`.
 
 No production Compose, Checkmate, Infisical, media, collection, exclusion, or
 existing Tautulli rule data is modified by this integration.

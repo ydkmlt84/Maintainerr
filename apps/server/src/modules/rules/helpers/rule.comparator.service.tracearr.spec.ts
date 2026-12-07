@@ -52,6 +52,7 @@ describe('RuleComparatorService Tracearr fail-closed behavior', () => {
     )
 
     expect(result.data).toEqual([])
+    expect(result.indeterminateMediaServerIds).toEqual(['1'])
     expect(result.stats[0].result).toBe(false)
   })
 })

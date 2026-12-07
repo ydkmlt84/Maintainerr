@@ -81,6 +81,20 @@ describe('CollectionWorkerService', () => {
     expect(collectionHandler.handleMedia).not.toHaveBeenCalled()
   })
 
+  it('should suspend destructive actions after an indeterminate rule evaluation', async () => {
+    settings.testConnections.mockResolvedValue(true)
+    const collection = createCollection({
+      arrAction: ServarrAction.DELETE,
+      ruleEvaluationBlocked: true,
+    })
+    collectionRepository.find.mockResolvedValue([collection])
+
+    await collectionWorkerService.execute()
+
+    expect(collectionMediaRepository.find).not.toHaveBeenCalled()
+    expect(collectionHandler.handleMedia).not.toHaveBeenCalled()
+  })
+
   it('should handle media for collection and trigger availability syncs', async () => {
     settings.testConnections.mockResolvedValue(true)
     settings.seerrConfigured.mockReturnValue(true)

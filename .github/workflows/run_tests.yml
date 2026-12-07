@@ -74,6 +74,9 @@ jobs:
       - name: Install Chromium
         run: yarn workspace @maintainerr/ui exec playwright install --with-deps chromium
 
+      - name: Build workspace dependencies
+        run: yarn turbo build --filter="@maintainerr/ui^..."
+
       - name: Build UI
         run: yarn workspace @maintainerr/ui build
 

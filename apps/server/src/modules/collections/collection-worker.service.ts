@@ -86,6 +86,13 @@ export class CollectionWorkerService extends TaskBase {
       })
 
       const collectionsToHandle = collections.filter((collection) => {
+        if (collection.ruleEvaluationBlocked) {
+          this.infoLogger(
+            `Skipping collection '${collection.title}' because its latest rule evaluation was incomplete or indeterminate`,
+          )
+          return false
+        }
+
         if (collection.arrAction === ServarrAction.DO_NOTHING) {
           this.infoLogger(
             `Skipping collection '${collection.title}' as its action is 'Do Nothing'`,

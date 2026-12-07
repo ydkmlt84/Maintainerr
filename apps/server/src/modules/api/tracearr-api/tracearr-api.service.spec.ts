@@ -23,6 +23,7 @@ describe('TracearrApiService', () => {
   beforeEach(() => jest.restoreAllMocks())
 
   it('validates version and builds one complete paginated history index', async () => {
+    let historyRequests = 0
     jest
       .spyOn(ExternalApiService.prototype, 'getRawWithoutCache')
       .mockImplementation(
@@ -53,6 +54,7 @@ describe('TracearrApiService', () => {
             } as never
           }
           if (endpoint === '/history') {
+            historyRequests += 1
             return {
               data: {
                 data: config?.params?.cursor
@@ -75,6 +77,27 @@ describe('TracearrApiService', () => {
                         stopped_at: '2026-02-01T00:01:00.000Z',
                         user: { id: USER_ID },
                       },
+                      ...(historyRequests >= 3
+                        ? [
+                            {
+                              id: '44444444-4444-4444-8444-444444444444',
+                              server_id: SERVER_ID,
+                              server_type: 'plex',
+                              media_type: 'movie',
+                              rating_key: '10',
+                              parent_rating_key: null,
+                              grandparent_rating_key: null,
+                              season_number: null,
+                              episode_number: null,
+                              percent_complete: 100,
+                              duration_ms: 60000,
+                              watched: true,
+                              started_at: '2026-03-01T00:00:00.000Z',
+                              stopped_at: '2026-03-01T00:01:00.000Z',
+                              user: { id: USER_ID },
+                            },
+                          ]
+                        : []),
                     ],
                 meta: {
                   nextCursor: config?.params?.cursor ? null : 'page-2',
@@ -123,6 +146,14 @@ describe('TracearrApiService', () => {
     expect(await service.prefetchHistory()).toBe(true)
     expect(service.getHistoryIndex()?.rowsByRatingKey.get('10')).toHaveLength(1)
     expect(service.getUsernamesByUserId()?.get(USER_ID)).toEqual(['Alice'])
+
+    await expect(
+      service.withFreshHistory(
+        async () =>
+          service.getHistoryIndex()?.rowsByRatingKey.get('10')?.length,
+      ),
+    ).resolves.toBe(2)
+    expect(historyRequests).toBe(4)
   })
 
   it('fails closed when pagination repeats a cursor', async () => {

@@ -22,6 +22,7 @@ import { ValueGetterService } from '../getter/getter.service'
 interface IComparatorReturnValue {
   stats: IComparisonStatistics[]
   data: MediaItem[]
+  indeterminateMediaServerIds: string[]
 }
 
 @Injectable()
@@ -149,7 +150,11 @@ export class RuleComparatorService {
       this.updateStatisticResults()
 
       // return comparatorReturnValue
-      return { stats: this.statistics, data: this.resultData }
+      return {
+        stats: this.statistics,
+        data: this.resultData,
+        indeterminateMediaServerIds: [...this.indeterminateIds],
+      }
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') {
         throw e

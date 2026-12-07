@@ -80,6 +80,11 @@ export class Collection {
   @Column({ nullable: false, default: 0 })
   lastDurationInSeconds: number
 
+  // Destructive collection actions are suspended while a rule evaluation is
+  // incomplete or contains indeterminate external data.
+  @Column({ nullable: false, default: false })
+  ruleEvaluationBlocked: boolean
+
   @Column({ nullable: true, default: null })
   tautulliWatchedPercentOverride: number
 

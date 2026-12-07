@@ -10,6 +10,7 @@ import {
   tracearrUsersPageSchema,
 } from '@maintainerr/contracts'
 import { Injectable } from '@nestjs/common'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { MediaServerFactory } from '../media-server/media-server.factory'
 import cacheManager from '../lib/cache'
 import { MaintainerrLogger } from '../../logging/logs.service'
@@ -34,6 +35,13 @@ export interface TracearrHistoryIndex {
   rowsByShowRatingKey: Map<string, TracearrHistoryItem[]>
   earliestStartedAt: number
   complete: true
+  hasUnidentifiedRows: boolean
+}
+
+interface TracearrEvaluationSnapshot {
+  historyIndex: TracearrHistoryIndex
+  usernamesByUserId: Map<string, string[]>
+  episodeIds: Map<string, Promise<string[]>>
 }
 
 @Injectable()
@@ -44,7 +52,10 @@ export class TracearrApiService {
   private usernamesByUserId?: Map<string, string[]>
   private sweep?: Promise<boolean>
   private generation = 0
+  private failedGeneration?: number
   private episodeIds = new Map<string, Promise<string[]>>()
+  private readonly evaluationSnapshot =
+    new AsyncLocalStorage<TracearrEvaluationSnapshot>()
 
   constructor(
     private readonly mediaServerFactory: MediaServerFactory,
@@ -64,6 +75,7 @@ export class TracearrApiService {
     this.usernamesByUserId = undefined
     this.episodeIds.clear()
     this.generation += 1
+    this.failedGeneration = undefined
     cacheManager.getCache('tracearr')?.flush()
   }
 
@@ -72,11 +84,14 @@ export class TracearrApiService {
   }
 
   getHistoryIndex(): TracearrHistoryIndex | undefined {
-    return this.historyIndex
+    return this.evaluationSnapshot.getStore()?.historyIndex ?? this.historyIndex
   }
 
   getUsernamesByUserId(): Map<string, string[]> | undefined {
-    return this.usernamesByUserId
+    return (
+      this.evaluationSnapshot.getStore()?.usernamesByUserId ??
+      this.usernamesByUserId
+    )
   }
 
   async testConnection(config: TracearrConfig): Promise<BasicResponseDto> {
@@ -173,10 +188,33 @@ export class TracearrApiService {
 
   async prefetchHistory(): Promise<boolean> {
     if (this.sweep !== undefined) return this.sweep
+    if (this.failedGeneration === this.generation) return false
     this.sweep = this.prefetchHistoryInternal().finally(
       () => (this.sweep = undefined),
     )
     return this.sweep
+  }
+
+  async withFreshHistory<T>(operation: () => Promise<T>): Promise<T> {
+    // Calls that overlap intentionally share one verified sweep. Calls that
+    // begin after it completes invalidate and fetch a new snapshot.
+    if (this.sweep === undefined) this.invalidate()
+    if (!(await this.prefetchHistory())) {
+      throw new Error('Tracearr history is unavailable')
+    }
+    const historyIndex = this.historyIndex
+    const usernamesByUserId = this.usernamesByUserId
+    if (!historyIndex || !usernamesByUserId) {
+      throw new Error('Tracearr history snapshot is incomplete')
+    }
+    return this.evaluationSnapshot.run(
+      {
+        historyIndex,
+        usernamesByUserId,
+        episodeIds: new Map<string, Promise<string[]>>(),
+      },
+      operation,
+    )
   }
 
   private async prefetchHistoryInternal(): Promise<boolean> {
@@ -201,6 +239,7 @@ export class TracearrApiService {
       }
 
       const rows: TracearrHistoryItem[] = []
+      const seenRowIds = new Set<string>()
       const seenCursors = new Set<string>()
       let cursor: string | undefined
       for (let page = 0; page < TRACEARR_HISTORY_MAX_PAGES; page += 1) {
@@ -215,7 +254,15 @@ export class TracearrApiService {
           },
         )
         const parsed = tracearrHistoryPageSchema.parse(response.data)
-        rows.push(...parsed.data)
+        for (const row of parsed.data) {
+          if (row.server_id !== this.config.serverId) {
+            throw new Error('Tracearr returned history for another server')
+          }
+          if (!seenRowIds.has(row.id)) {
+            seenRowIds.add(row.id)
+            rows.push(row)
+          }
+        }
         if (rows.length > TRACEARR_HISTORY_MAX_RECORDS) {
           throw new Error('Tracearr history exceeds the safe snapshot limit')
         }
@@ -236,6 +283,7 @@ export class TracearrApiService {
       if (generation === this.generation) {
         this.historyIndex = undefined
         this.usernamesByUserId = undefined
+        this.failedGeneration = generation
       }
       this.logger.warn(
         `Tracearr history unavailable: ${this.safeMessage(error)}`,
@@ -286,14 +334,16 @@ export class TracearrApiService {
 
   async getEpisodeIds(item: MediaItem): Promise<string[] | undefined> {
     if (!['show', 'season'].includes(item.type)) return undefined
-    const cached = this.episodeIds.get(item.id)
+    const episodeIds =
+      this.evaluationSnapshot.getStore()?.episodeIds ?? this.episodeIds
+    const cached = episodeIds.get(item.id)
     if (cached !== undefined) return cached
     const promise = this.fetchEpisodeIds(item)
-    this.episodeIds.set(item.id, promise)
+    episodeIds.set(item.id, promise)
     try {
       return await promise
     } catch (error) {
-      this.episodeIds.delete(item.id)
+      episodeIds.delete(item.id)
       this.logger.warn(
         `Tracearr episode traversal failed: ${this.safeMessage(error)}`,
       )
@@ -317,12 +367,14 @@ export class TracearrApiService {
     const rowsByRatingKey = new Map<string, TracearrHistoryItem[]>()
     const rowsByShowRatingKey = new Map<string, TracearrHistoryItem[]>()
     let earliestStartedAt = Number.POSITIVE_INFINITY
+    let hasUnidentifiedRows = false
     for (const row of rows) {
       earliestStartedAt = Math.min(
         earliestStartedAt,
         Date.parse(row.started_at),
       )
       if (row.rating_key) this.push(rowsByRatingKey, row.rating_key, row)
+      else hasUnidentifiedRows = true
       if (row.grandparent_rating_key) {
         this.push(rowsByShowRatingKey, row.grandparent_rating_key, row)
       }
@@ -332,6 +384,7 @@ export class TracearrApiService {
       rowsByShowRatingKey,
       earliestStartedAt,
       complete: true,
+      hasUnidentifiedRows,
     }
   }
 
@@ -340,7 +393,9 @@ export class TracearrApiService {
     key: string,
     row: TracearrHistoryItem,
   ) {
-    map.set(key, [...(map.get(key) ?? []), row])
+    const existing = map.get(key)
+    if (existing) existing.push(row)
+    else map.set(key, [row])
   }
 
   private async fetchServers(api: TracearrApi) {

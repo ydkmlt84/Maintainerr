@@ -54,6 +54,7 @@ describe('TracearrGetterService', () => {
     rowsByShowRatingKey: new Map<string, TracearrHistoryItem[]>(),
     earliestStartedAt: new Date('2026-01-01T00:00:00.000Z').getTime(),
     complete: true as const,
+    hasUnidentifiedRows: false,
   }
   const api = {
     getHistoryIndex: jest.fn().mockReturnValue(index),
@@ -100,6 +101,31 @@ describe('TracearrGetterService', () => {
         { collection: { id: 1 } } as never,
       ),
     ).resolves.toBeUndefined()
+  })
+
+  it('returns indeterminate before coverage even when some history exists', async () => {
+    index.rowsByRatingKey.set('old-movie-with-a-play', [
+      row({ rating_key: 'old-movie-with-a-play', media_type: 'movie' }),
+    ])
+
+    await expect(
+      getter.get(
+        3,
+        item({
+          id: 'old-movie-with-a-play',
+          addedAt: new Date('2025-01-01T00:00:00.000Z'),
+        }),
+        { collection: { id: 1 } } as never,
+      ),
+    ).resolves.toBeUndefined()
+  })
+
+  it('returns indeterminate when the snapshot contains unidentified plays', async () => {
+    index.hasUnidentifiedRows = true
+    await expect(
+      getter.get(3, item(), { collection: { id: 1 } } as never),
+    ).resolves.toBeUndefined()
+    index.hasUnidentifiedRows = false
   })
 
   it('calculates show episode totals and newest episode date', async () => {

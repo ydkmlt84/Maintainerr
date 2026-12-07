@@ -13,6 +13,7 @@ import cacheManager from '../../api/lib/cache'
 import { MediaServerFactory } from '../../api/media-server/media-server.factory'
 import { IMediaServerService } from '../../api/media-server/media-server.interface'
 import { PlexApiService } from '../../api/plex-api/plex-api.service'
+import { TracearrApiService } from '../../api/tracearr-api/tracearr-api.service'
 import { CollectionsService } from '../../collections/collections.service'
 import { Collection } from '../../collections/entities/collection.entities'
 import { AddRemoveCollectionMedia } from '../../collections/interfaces/collection-media.interface'
@@ -50,6 +51,7 @@ export class RuleExecutorService {
   workerData: MediaItem[]
   resultData: MediaItem[]
   statisticsData: IComparisonStatistics[]
+  indeterminateMediaServerIds: Set<string>
   Data: MediaItem[]
   startTime: Date
 
@@ -57,6 +59,7 @@ export class RuleExecutorService {
     private readonly rulesService: RulesService,
     private readonly mediaServerFactory: MediaServerFactory,
     private readonly plexApiService: PlexApiService,
+    private readonly tracearrApiService: TracearrApiService,
     private readonly collectionService: CollectionsService,
     private readonly settings: SettingsService,
     private readonly comparatorFactory: RuleComparatorServiceFactory,
@@ -76,6 +79,7 @@ export class RuleExecutorService {
   public async executeForRuleGroups(
     ruleGroupId: number,
     abortSignal: AbortSignal,
+    tracearrSnapshotActive = false,
   ) {
     const ruleGroup = await this.rulesService.getRuleGroup(ruleGroupId)
 
@@ -91,6 +95,28 @@ export class RuleExecutorService {
         `Rule group '${ruleGroup.name}' is not active. Skipping rule execution.`,
       )
       return
+    }
+
+    const usesTracearr = this.getReferencedApplications(ruleGroup).has(
+      Application.TRACEARR,
+    )
+
+    if (!tracearrSnapshotActive && ruleGroup.useRules) {
+      await this.setRuleEvaluationBlocked(ruleGroup, true)
+    }
+
+    if (usesTracearr && !tracearrSnapshotActive) {
+      try {
+        return await this.tracearrApiService.withFreshHistory(() =>
+          this.executeForRuleGroups(ruleGroupId, abortSignal, true),
+        )
+      } catch {
+        this.logger.warn(
+          `Fresh Tracearr history is unavailable for '${ruleGroup.name}'; collection changes and deletion actions remain suspended.`,
+        )
+        this.eventEmitter.emit(MaintainerrEvent.RuleHandler_Failed)
+        return
+      }
     }
 
     this.eventEmitter.emit(
@@ -149,6 +175,7 @@ export class RuleExecutorService {
           this.workerData = []
           this.resultData = []
           this.statisticsData = []
+          this.indeterminateMediaServerIds = new Set<string>()
           this.mediaData = { page: 0, finished: false, data: [] }
 
           this.mediaDataType = ruleGroup.dataType || undefined
@@ -173,9 +200,11 @@ export class RuleExecutorService {
               abortSignal,
             )
 
-            if (ruleResult) {
-              this.statisticsData.push(...ruleResult.stats)
-              this.resultData.push(...ruleResult.data)
+            if (!ruleResult) throw new Error('Rule comparison failed')
+            this.statisticsData.push(...ruleResult.stats)
+            this.resultData.push(...ruleResult.data)
+            for (const id of ruleResult.indeterminateMediaServerIds ?? []) {
+              this.indeterminateMediaServerIds.add(id)
             }
           }
 
@@ -507,6 +536,14 @@ export class RuleExecutorService {
           }),
         )
 
+        // Indeterminate items are never candidates for addition, but existing
+        // membership must survive until a later complete evaluation.
+        for (const mediaServerId of this.indeterminateMediaServerIds ?? []) {
+          if (currentMediaServerIds.has(mediaServerId)) {
+            desiredMediaServerIds.add(mediaServerId)
+          }
+        }
+
         const mediaToAdd: string[] = []
         for (const mediaServerId of desiredMediaServerIds) {
           if (!currentMediaServerIds.has(mediaServerId)) {
@@ -628,6 +665,10 @@ export class RuleExecutorService {
         // add the run duration to the collection
         await this.AddCollectionRunDuration(collection)
 
+        collection.ruleEvaluationBlocked =
+          (this.indeterminateMediaServerIds?.size ?? 0) > 0
+        await this.collectionService.saveCollection(collection)
+
         return new Set<string>([
           ...addedToCollection.map((item) => item.mediaServerId),
           ...removedFromCollection.map((item) => item.mediaServerId),
@@ -660,6 +701,21 @@ export class RuleExecutorService {
 
       return new Set<string>()
     }
+  }
+
+  private async setRuleEvaluationBlocked(
+    rulegroup: RulesDto | RuleGroup,
+    blocked: boolean,
+  ): Promise<void> {
+    const collectionId =
+      'collectionId' in rulegroup
+        ? rulegroup.collectionId
+        : rulegroup.collection?.id
+    if (!collectionId) return
+    const collection = await this.collectionService.getCollection(collectionId)
+    if (!collection || collection.ruleEvaluationBlocked === blocked) return
+    collection.ruleEvaluationBlocked = blocked
+    await this.collectionService.saveCollection(collection)
   }
 
   private async getAllActiveRuleGroups(): Promise<RulesDto[]> {
