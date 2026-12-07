@@ -120,6 +120,16 @@ export class RulesService {
           (el) => el.id !== Application.TAUTULLI,
         )
       }
+
+      if (
+        !settings.tracearr_url ||
+        !settings.tracearr_api_key ||
+        !settings.tracearr_server_id
+      ) {
+        localConstants.applications = localConstants.applications.filter(
+          (el) => el.id !== Application.TRACEARR,
+        )
+      }
     }
 
     return localConstants

@@ -392,6 +392,14 @@ export class RuleExecutorService {
       return false
     }
 
+    if (
+      referencedApplications.has(Application.TRACEARR) &&
+      (!this.settings.tracearrConfigured() ||
+        (await this.settings.testTracearr()).status !== 'OK')
+    ) {
+      return false
+    }
+
     return true
   }
 

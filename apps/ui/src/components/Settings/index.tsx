@@ -53,6 +53,12 @@ const SettingsWrapper = () => {
       regex: /^\/settings\/(services|seerr|radarr|sonarr|tautulli)$/,
     })
 
+    baseRoutes.push({
+      text: 'Tracearr',
+      route: '/settings/tracearr',
+      regex: /^\/settings\/tracearr$/,
+    })
+
     baseRoutes.push(
       {
         text: 'Notifications',

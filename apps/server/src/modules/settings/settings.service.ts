@@ -5,6 +5,7 @@ import {
   MediaServerType,
   SeerrSetting,
   TautulliSetting,
+  TracearrSetting,
 } from '@maintainerr/contracts'
 import { forwardRef, Inject, Injectable } from '@nestjs/common'
 import { EventEmitter2 } from '@nestjs/event-emitter'
@@ -18,6 +19,7 @@ import { PlexApiService } from '../api/plex-api/plex-api.service'
 import { SeerrApiService } from '../api/seerr-api/seerr-api.service'
 import { ServarrService } from '../api/servarr-api/servarr.service'
 import { TautulliApiService } from '../api/tautulli-api/tautulli-api.service'
+import { TracearrApiService } from '../api/tracearr-api/tracearr-api.service'
 import { MaintainerrLogger } from '../logging/logs.service'
 import {
   DeleteRadarrSettingResponseDto,
@@ -77,6 +79,12 @@ export class SettingsService implements SettingDto {
 
   tautulli_api_key: string
 
+  tracearr_url?: string
+
+  tracearr_api_key?: string
+
+  tracearr_server_id?: string
+
   trakt_client_id?: string
 
   trakt_client_secret?: string
@@ -110,6 +118,8 @@ export class SettingsService implements SettingDto {
     private readonly seerr: SeerrApiService,
     @Inject(forwardRef(() => TautulliApiService))
     private readonly tautulli: TautulliApiService,
+    @Inject(forwardRef(() => TracearrApiService))
+    private readonly tracearr: TracearrApiService,
     @Inject(forwardRef(() => InternalApiService))
     private readonly internalApi: InternalApiService,
     @InjectRepository(Settings)
@@ -149,6 +159,9 @@ export class SettingsService implements SettingDto {
       this.seerr_api_key = settingsDb?.seerr_api_key
       this.tautulli_url = settingsDb?.tautulli_url
       this.tautulli_api_key = settingsDb?.tautulli_api_key
+      this.tracearr_url = settingsDb?.tracearr_url
+      this.tracearr_api_key = settingsDb?.tracearr_api_key
+      this.tracearr_server_id = settingsDb?.tracearr_server_id
       this.trakt_client_id = settingsDb?.trakt_client_id
       this.trakt_client_secret = settingsDb?.trakt_client_secret
       this.trakt_access_token = settingsDb?.trakt_access_token
@@ -160,6 +173,7 @@ export class SettingsService implements SettingDto {
       this.media_id_audit_job_cron = settingsDb?.media_id_audit_job_cron
       this.plex_trash_empty_job_cron = settingsDb?.plex_trash_empty_job_cron
       this.image_cache_max_gb = settingsDb?.image_cache_max_gb ?? 10
+      this.initTracearr()
 
       // Auto-detect media server type when not set but credentials exist.
       // This handles upgrades from pre-Jellyfin versions (Plex) and any future
@@ -234,6 +248,7 @@ export class SettingsService implements SettingDto {
       jellyfin_api_key: this.maskSecret(settings.jellyfin_api_key),
       seerr_api_key: this.maskSecret(settings.seerr_api_key),
       tautulli_api_key: this.maskSecret(settings.tautulli_api_key),
+      tracearr_api_key: undefined,
       trakt_client_secret: this.maskSecret(settings.trakt_client_secret),
       trakt_access_token: undefined,
       trakt_refresh_token: undefined,
@@ -388,6 +403,90 @@ export class SettingsService implements SettingDto {
       this.logger.error('Error removing Tautulli settings: ', e)
       return { status: 'NOK', code: 0, message: 'Failed' }
     }
+  }
+
+  public async updateTracearrSetting(
+    setting: TracearrSetting,
+  ): Promise<BasicResponseDto> {
+    try {
+      const config = { url: setting.url, apiKey: setting.api_key }
+      const connection = await this.tracearr.testConnection(config)
+      if (connection.status !== 'OK') return connection
+
+      const servers = await this.tracearr.getServers(config)
+      if (!servers) {
+        return {
+          status: 'NOK',
+          code: 0,
+          message: 'Could not discover Tracearr servers',
+        }
+      }
+      const serverId =
+        setting.server_id ?? (servers.length === 1 ? servers[0].id : undefined)
+      if (!serverId || !servers.some((server) => server.id === serverId)) {
+        return {
+          status: 'NOK',
+          code: 0,
+          message: 'Select the Tracearr server that tracks this media server',
+        }
+      }
+      if ((await this.tracearr.verifyServer(config, serverId)) !== true) {
+        return {
+          status: 'NOK',
+          code: 0,
+          message:
+            'The selected Tracearr server could not be verified against the managed media server',
+        }
+      }
+
+      const current = await this.settingsRepo.findOne({ where: {} })
+      await this.saveSettings({
+        ...current,
+        tracearr_url: setting.url,
+        tracearr_api_key: setting.api_key,
+        tracearr_server_id: serverId,
+      })
+      this.tracearr_url = setting.url
+      this.tracearr_api_key = setting.api_key
+      this.tracearr_server_id = serverId
+      this.initTracearr()
+      return { status: 'OK', code: 1, message: 'Success' }
+    } catch (error) {
+      this.logger.error('Error while updating Tracearr settings', error)
+      return { status: 'NOK', code: 0, message: 'Failed' }
+    }
+  }
+
+  public async removeTracearrSetting(): Promise<BasicResponseDto> {
+    try {
+      const current = await this.settingsRepo.findOne({ where: {} })
+      await this.saveSettings({
+        ...current,
+        tracearr_url: null,
+        tracearr_api_key: null,
+        tracearr_server_id: null,
+      })
+      this.tracearr_url = null
+      this.tracearr_api_key = null
+      this.tracearr_server_id = null
+      this.tracearr.init()
+      return { status: 'OK', code: 1, message: 'Success' }
+    } catch (error) {
+      this.logger.error('Error removing Tracearr settings', error)
+      return { status: 'NOK', code: 0, message: 'Failed' }
+    }
+  }
+
+  private initTracearr(): void {
+    this.tracearr.init(
+      this.tracearr_url && this.tracearr_api_key
+        ? {
+            url: this.tracearr_url,
+            apiKey: this.tracearr_api_key,
+            serverId: this.tracearr_server_id,
+          }
+        : undefined,
+    )
   }
 
   public async saveTraktConfiguration(
@@ -950,6 +1049,7 @@ export class SettingsService implements SettingDto {
       await this.plexApi.initialize()
       this.seerr.init()
       this.tautulli.init()
+      this.initTracearr()
       this.internalApi.init()
 
       // reload Collection handler job if changed
@@ -1015,6 +1115,44 @@ export class SettingsService implements SettingDto {
       this.logger.debug(e)
       return { status: 'NOK', code: 0, message: 'Failure' }
     }
+  }
+
+  public async testTracearr(
+    setting?: TracearrSetting,
+  ): Promise<BasicResponseDto> {
+    const config = setting
+      ? {
+          url: setting.url,
+          apiKey: setting.api_key,
+          serverId: setting.server_id,
+        }
+      : this.tracearr_url && this.tracearr_api_key
+        ? {
+            url: this.tracearr_url,
+            apiKey: this.tracearr_api_key,
+            serverId: this.tracearr_server_id,
+          }
+        : undefined
+    if (!config) {
+      return { status: 'NOK', code: 0, message: 'Tracearr is not configured' }
+    }
+    const connection = await this.tracearr.testConnection(config)
+    if (connection.status !== 'OK' || !config.serverId) return connection
+    return (await this.tracearr.verifyServer(config, config.serverId)) === true
+      ? connection
+      : {
+          status: 'NOK',
+          code: 0,
+          message: 'The selected Tracearr server could not be verified',
+        }
+  }
+
+  public getTracearrServers(setting: TracearrSetting) {
+    return this.tracearr.getServers({
+      url: setting.url,
+      apiKey: setting.api_key,
+      serverId: setting.server_id,
+    })
   }
 
   public async testRadarr(
@@ -1119,6 +1257,7 @@ export class SettingsService implements SettingDto {
       let sonarrState = true
       let seerrState = true
       let tautulliState = true
+      let tracearrState = true
 
       const radarrSettings = await this.radarrSettingsRepo.find()
       for (const radarrSetting of radarrSettings) {
@@ -1142,12 +1281,17 @@ export class SettingsService implements SettingDto {
         tautulliState = (await this.testTautulli()).status === 'OK'
       }
 
+      if (this.tracearrConfigured()) {
+        tracearrState = (await this.testTracearr()).status === 'OK'
+      }
+
       if (
         mediaServerState &&
         radarrState &&
         sonarrState &&
         seerrState &&
-        tautulliState
+        tautulliState &&
+        tracearrState
       ) {
         return true
       } else {
@@ -1165,6 +1309,12 @@ export class SettingsService implements SettingDto {
 
   public tautulliConfigured(): boolean {
     return this.tautulli_url !== null && this.tautulli_api_key !== null
+  }
+
+  public tracearrConfigured(): boolean {
+    return Boolean(
+      this.tracearr_url && this.tracearr_api_key && this.tracearr_server_id,
+    )
   }
 
   public traktConfigured(): boolean {

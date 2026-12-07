@@ -9,6 +9,7 @@ import { Injectable } from '@nestjs/common'
 import { MaintainerrLogger } from '../../logging/logs.service'
 import { RuleConstanstService } from '../constants/constants.service'
 import {
+  Application,
   RuleOperators,
   RulePossibility,
   RuleType,
@@ -53,6 +54,7 @@ export class RuleComparatorService {
   private workerIds: Set<string>
   private resultIds: Set<string>
   private statsById: Map<string, IComparisonStatistics>
+  private indeterminateIds: Set<string>
 
   constructor(
     private readonly valueGetter: ValueGetterService,
@@ -81,6 +83,7 @@ export class RuleComparatorService {
       this.workerIds = new Set<string>()
       this.resultIds = new Set<string>()
       this.statsById = new Map<string, IComparisonStatistics>()
+      this.indeterminateIds = new Set<string>()
 
       // run rules
       let currentSection = 0
@@ -131,6 +134,16 @@ export class RuleComparatorService {
 
       // handle last section
       this.handleSectionAction(sectionActionAnd)
+
+      // A missing Tracearr value is not a negative result. Quarantine the item
+      // after all boolean grouping so an earlier OR/AND match can never carry
+      // indeterminate history into a destructive collection workflow.
+      if (this.indeterminateIds.size > 0) {
+        this.resultData = this.resultData.filter(
+          (item) => !this.indeterminateIds.has(item.id),
+        )
+        this.resultIds = new Set(this.resultData.map((item) => item.id))
+      }
 
       // update result for matched media
       this.updateStatisticResults()
@@ -208,6 +221,22 @@ export class RuleComparatorService {
         firstVal,
       )
       this.abortSignal?.throwIfAborted()
+
+      const tracearrDependent =
+        rule.firstVal[0] === Application.TRACEARR ||
+        rule.lastVal?.[0] === Application.TRACEARR
+      if (
+        tracearrDependent &&
+        (firstVal === undefined || secondVal === undefined)
+      ) {
+        this.indeterminateIds.add(mediaId)
+        this.workerIds.delete(mediaId)
+        const workerIndex = this.workerData.findIndex(
+          (item) => item.id === mediaId,
+        )
+        if (workerIndex >= 0) this.workerData.splice(workerIndex, 1)
+        continue
+      }
 
       if (
         (firstVal !== undefined || null) &&

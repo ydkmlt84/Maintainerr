@@ -11,6 +11,8 @@ import {
   switchMediaServerSchema,
   TautulliSetting,
   tautulliSettingSchema,
+  TracearrSetting,
+  tracearrSettingSchema,
 } from '@maintainerr/contracts'
 import {
   Body,
@@ -197,6 +199,46 @@ export class SettingsController {
     payload: TautulliSetting,
   ): Promise<BasicResponseDto> {
     return this.settingsService.testTautulli(payload)
+  }
+
+  @Get('/tracearr')
+  async getTracearrSetting(): Promise<TracearrSetting | BasicResponseDto> {
+    const settings = await this.settingsService.getSettings()
+    if (!(settings instanceof Settings)) return settings
+    return {
+      url: settings.tracearr_url ?? '',
+      api_key: '',
+      server_id: settings.tracearr_server_id ?? undefined,
+    }
+  }
+
+  @Post('/tracearr')
+  updateTracearrSetting(
+    @Body(new ZodValidationPipe(tracearrSettingSchema))
+    payload: TracearrSetting,
+  ) {
+    return this.settingsService.updateTracearrSetting(payload)
+  }
+
+  @Delete('/tracearr')
+  removeTracearrSetting() {
+    return this.settingsService.removeTracearrSetting()
+  }
+
+  @Post('/test/tracearr')
+  testTracearr(
+    @Body(new ZodValidationPipe(tracearrSettingSchema))
+    payload: TracearrSetting,
+  ) {
+    return this.settingsService.testTracearr(payload)
+  }
+
+  @Post('/tracearr/servers')
+  getTracearrServers(
+    @Body(new ZodValidationPipe(tracearrSettingSchema))
+    payload: TracearrSetting,
+  ) {
+    return this.settingsService.getTracearrServers(payload)
   }
 
   // Unified Seerr endpoints (replaces both Overseerr and Jellyseerr)

@@ -361,6 +361,9 @@ export class MediaServerSwitchService {
     const updatedSettings: Partial<Settings> = {
       ...settingsDb,
       media_server_type: targetServerType,
+      // A Tracearr server binding is only valid for the media server it was
+      // verified against. Keep credentials, but force a fresh selection.
+      tracearr_server_id: null,
     }
 
     if (currentServerType === MediaServerType.PLEX) {
