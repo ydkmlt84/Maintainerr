@@ -86,6 +86,6 @@ import { RuleMaintenanceService } from './tasks/rule-maintenance.service'
     RuleComparatorServiceFactory,
   ],
   controllers: [RulesController],
-  exports: [RuleExecutorJobManagerService],
+  exports: [RuleExecutorJobManagerService, RuleExecutorService, RulesService],
 })
 export class RulesModule {}

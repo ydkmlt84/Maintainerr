@@ -1347,7 +1347,7 @@ export class RulesService {
     return { code: 0, result: 'Invalid input' }
   }
 
-  private ruleGroupUsesTracearr(rulegroup: RulesDto): boolean {
+  public ruleGroupUsesTracearr(rulegroup: RulesDto): boolean {
     return (rulegroup.rules ?? []).some((rule) => {
       const parsed =
         'ruleJson' in rule ? (JSON.parse(rule.ruleJson) as RuleDto) : rule

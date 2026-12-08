@@ -61,6 +61,16 @@ collection worker skips deletion, unmonitoring, and other destructive actions
 while that marker is set. Indeterminate media that is not already present is
 not added.
 
+Before processing any due media in a Tracearr-dependent collection, the
+collection worker performs one fresh execution of that collection's rule group
+while holding the shared rules/collections lock. It then reloads both the
+collection safety marker and due membership. This protects the interval between
+the scheduled rule run and the deletion deadline: an outage, settings or server
+binding change, restart, rule edit, or newly recorded playback cannot rely on a
+previously cleared marker. Collections without Tracearr rules keep the existing
+processing path, and collections with no due media do not trigger this extra
+history request.
+
 Tracearr can only establish coverage represented by its retained/imported
 history. If history was imported with gaps or was pruned before Maintainerr
 connected, Maintainerr cannot reconstruct those missing events; keep destructive
