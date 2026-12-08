@@ -10,6 +10,7 @@ type AvailableCacheIds =
   | 'github'
   | 'jellyfin'
   | 'trakt'
+  | 'tracearr'
 
 type CacheType = AvailableCacheIds | 'radarr' | 'sonarr'
 
@@ -74,6 +75,10 @@ class CacheManager {
     trakt: new Cache('trakt', 'Trakt Discovery', 'trakt', {
       stdTtl: 60,
       checkPeriod: 60,
+    }),
+    tracearr: new Cache('tracearr', 'Tracearr API', 'tracearr', {
+      stdTtl: 300,
+      checkPeriod: 120,
     }),
   }
 

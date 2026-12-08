@@ -5,6 +5,7 @@ import { SeerrApiModule } from '../api/seerr-api/seerr-api.module'
 import { PlexApiModule } from '../api/plex-api/plex-api.module'
 import { ServarrApiModule } from '../api/servarr-api/servarr-api.module'
 import { TautulliApiModule } from '../api/tautulli-api/tautulli-api.module'
+import { TracearrApiModule } from '../api/tracearr-api/tracearr-api.module'
 import { TmdbApiModule } from '../api/tmdb-api/tmdb.module'
 import { CollectionsModule } from '../collections/collections.module'
 import { Collection } from '../collections/entities/collection.entities'
@@ -25,6 +26,7 @@ import { PlexGetterService } from './getter/plex-getter.service'
 import { RadarrGetterService } from './getter/radarr-getter.service'
 import { SonarrGetterService } from './getter/sonarr-getter.service'
 import { TautulliGetterService } from './getter/tautulli-getter.service'
+import { TracearrGetterService } from './getter/tracearr-getter.service'
 import {
   RuleComparatorService,
   RuleComparatorServiceFactory,
@@ -57,6 +59,7 @@ import { RuleMaintenanceService } from './tasks/rule-maintenance.service'
     ]),
     SeerrApiModule,
     TautulliApiModule,
+    TracearrApiModule,
     TmdbApiModule,
     forwardRef(() => CollectionsModule),
     TasksModule,
@@ -75,6 +78,7 @@ import { RuleMaintenanceService } from './tasks/rule-maintenance.service'
     SonarrGetterService,
     SeerrGetterService,
     TautulliGetterService,
+    TracearrGetterService,
     ValueGetterService,
     RuleYamlService,
     RuleComparatorService,
@@ -82,6 +86,6 @@ import { RuleMaintenanceService } from './tasks/rule-maintenance.service'
     RuleComparatorServiceFactory,
   ],
   controllers: [RulesController],
-  exports: [RuleExecutorJobManagerService],
+  exports: [RuleExecutorJobManagerService, RuleExecutorService, RulesService],
 })
 export class RulesModule {}

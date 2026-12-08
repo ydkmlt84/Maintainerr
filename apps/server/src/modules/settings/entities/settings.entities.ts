@@ -71,6 +71,15 @@ export class Settings implements SettingDto {
   @Column({ nullable: true })
   tautulli_api_key: string
 
+  @Column({ nullable: true })
+  tracearr_url?: string
+
+  @Column({ nullable: true })
+  tracearr_api_key?: string
+
+  @Column({ nullable: true })
+  tracearr_server_id?: string
+
   // Trakt integration
   @Column({ nullable: true })
   trakt_client_id?: string

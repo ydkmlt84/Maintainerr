@@ -14,6 +14,7 @@ import { RadarrGetterService } from './radarr-getter.service'
 import { SeerrGetterService } from './seerr-getter.service'
 import { SonarrGetterService } from './sonarr-getter.service'
 import { TautulliGetterService } from './tautulli-getter.service'
+import { TracearrGetterService } from './tracearr-getter.service'
 
 @Injectable()
 export class ValueGetterService {
@@ -23,6 +24,7 @@ export class ValueGetterService {
     private readonly sonarrGetter: SonarrGetterService,
     private readonly seerrGetter: SeerrGetterService,
     private readonly tautulliGetter: TautulliGetterService,
+    private readonly tracearrGetter: TracearrGetterService,
     private readonly jellyfinGetter: JellyfinGetterService,
     private readonly mediaServerFactory: MediaServerFactory,
   ) {}
@@ -61,6 +63,9 @@ export class ValueGetterService {
       }
       case Application.TAUTULLI: {
         return await this.tautulliGetter.get(val2, libItem, dataType, ruleGroup)
+      }
+      case Application.TRACEARR: {
+        return await this.tracearrGetter.get(val2, libItem, ruleGroup)
       }
       default: {
         return null

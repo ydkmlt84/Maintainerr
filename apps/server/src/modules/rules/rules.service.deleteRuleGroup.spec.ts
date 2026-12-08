@@ -31,6 +31,7 @@ describe('RulesService.updateRules - null guard', () => {
       {} as any, // ruleMigrationService
       {} as any, // eventEmitter
       logger as any,
+      {} as any, // tracearrApiService
     )
 
     // Before the fix, this would throw:
@@ -93,6 +94,7 @@ describe('RulesService.deleteRuleGroup', () => {
       {} as any, // ruleMigrationService
       eventEmitter as any,
       logger as any,
+      {} as any, // tracearrApiService
     )
 
     return {

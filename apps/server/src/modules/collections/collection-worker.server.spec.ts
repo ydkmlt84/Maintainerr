@@ -8,6 +8,8 @@ import {
 } from '../../../test/utils/data'
 import { SeerrApiService } from '../api/seerr-api/seerr-api.service'
 import { SettingsService } from '../settings/settings.service'
+import { RulesService } from '../rules/rules.service'
+import { RuleExecutorService } from '../rules/tasks/rule-executor.service'
 import { ExecutionLockService } from '../tasks/execution-lock.service'
 import { TasksService } from '../tasks/tasks.service'
 import { CollectionHandler } from './collection-handler'
@@ -27,6 +29,8 @@ describe('CollectionWorkerService', () => {
   let seerrApi: Mocked<SeerrApiService>
   let collectionHandler: Mocked<CollectionHandler>
   let executionLock: Mocked<ExecutionLockService>
+  let rulesService: Mocked<RulesService>
+  let ruleExecutor: Mocked<RuleExecutorService>
 
   beforeEach(async () => {
     const { unit, unitRef } = await TestBed.solitary(
@@ -43,8 +47,21 @@ describe('CollectionWorkerService', () => {
     seerrApi = unitRef.get(SeerrApiService)
     collectionHandler = unitRef.get(CollectionHandler)
     executionLock = unitRef.get(ExecutionLockService)
+    rulesService = unitRef.get(RulesService)
+    ruleExecutor = unitRef.get(RuleExecutorService)
 
     executionLock.acquire.mockResolvedValue(jest.fn())
+    collectionMediaRepository.find.mockResolvedValue([])
+    rulesService.getRuleGroupByCollectionId.mockResolvedValue({
+      id: 10,
+    } as never)
+    rulesService.getRuleGroup.mockResolvedValue({
+      id: 10,
+      isActive: true,
+      useRules: true,
+      rules: [],
+    } as never)
+    rulesService.ruleGroupUsesTracearr.mockReturnValue(false)
   })
 
   it('should abort if another instance is running', async () => {
@@ -78,6 +95,133 @@ describe('CollectionWorkerService', () => {
 
     expect(executionLock.acquire).toHaveBeenCalled()
     expect(collectionRepository.find).toHaveBeenCalled()
+    expect(collectionHandler.handleMedia).not.toHaveBeenCalled()
+  })
+
+  it('recovers a blocked Tracearr collection after successful revalidation', async () => {
+    settings.testConnections.mockResolvedValue(true)
+    const collection = createCollection({ ruleEvaluationBlocked: true })
+    const refreshedCollection = createCollection({
+      ...collection,
+      ruleEvaluationBlocked: false,
+    })
+    const dueMedia = createCollectionMedia(collection, { isManual: true })
+    collectionRepository.find.mockResolvedValue([collection])
+    collectionRepository.findOne.mockResolvedValue(refreshedCollection)
+    collectionMediaRepository.find.mockResolvedValue([dueMedia])
+    rulesService.getRuleGroupByCollectionId.mockResolvedValue({
+      id: 10,
+    } as never)
+    rulesService.getRuleGroup.mockResolvedValue({
+      id: 10,
+      isActive: true,
+      useRules: true,
+      rules: [],
+    } as never)
+    rulesService.ruleGroupUsesTracearr.mockReturnValue(true)
+
+    await collectionWorkerService.execute()
+
+    expect(ruleExecutor.executeForRuleGroups).toHaveBeenCalledTimes(1)
+    expect(collectionHandler.handleMedia).toHaveBeenCalledWith(
+      refreshedCollection,
+      dueMedia,
+    )
+  })
+
+  it('does not act when fresh evaluation fails or becomes indeterminate', async () => {
+    settings.testConnections.mockResolvedValue(true)
+    const collection = createCollection({ ruleEvaluationBlocked: false })
+    const blocked = createCollection({
+      ...collection,
+      ruleEvaluationBlocked: true,
+    })
+    const dueMedia = createCollectionMedia(collection)
+    collectionRepository.find.mockResolvedValue([collection])
+    collectionRepository.findOne.mockResolvedValue(blocked)
+    collectionMediaRepository.find.mockResolvedValue([dueMedia])
+    rulesService.getRuleGroupByCollectionId.mockResolvedValue({
+      id: 10,
+    } as never)
+    rulesService.getRuleGroup.mockResolvedValue({
+      id: 10,
+      isActive: true,
+      useRules: true,
+      rules: [],
+    } as never)
+    rulesService.ruleGroupUsesTracearr.mockReturnValue(true)
+
+    await collectionWorkerService.execute()
+
+    expect(ruleExecutor.executeForRuleGroups).toHaveBeenCalledTimes(1)
+    expect(collectionHandler.handleMedia).not.toHaveBeenCalled()
+  })
+
+  it('uses reconciled membership after new playback is observed', async () => {
+    settings.testConnections.mockResolvedValue(true)
+    const collection = createCollection({ ruleEvaluationBlocked: false })
+    const dueMedia = createCollectionMedia(collection)
+    collectionRepository.find.mockResolvedValue([collection])
+    collectionRepository.findOne.mockResolvedValue(collection)
+    collectionMediaRepository.find
+      .mockResolvedValueOnce([dueMedia])
+      .mockResolvedValueOnce([])
+    rulesService.getRuleGroupByCollectionId.mockResolvedValue({
+      id: 10,
+    } as never)
+    rulesService.getRuleGroup.mockResolvedValue({
+      id: 10,
+      isActive: true,
+      useRules: true,
+      rules: [],
+    } as never)
+    rulesService.ruleGroupUsesTracearr.mockReturnValue(true)
+
+    await collectionWorkerService.execute()
+
+    expect(ruleExecutor.executeForRuleGroups).toHaveBeenCalledTimes(1)
+    expect(collectionHandler.handleMedia).not.toHaveBeenCalled()
+  })
+
+  it('does not re-evaluate existing non-Tracearr collections', async () => {
+    settings.testConnections.mockResolvedValue(true)
+    const collection = createCollection({ ruleEvaluationBlocked: false })
+    const dueMedia = createCollectionMedia(collection)
+    collectionRepository.find.mockResolvedValue([collection])
+    collectionMediaRepository.find.mockResolvedValue([dueMedia])
+    rulesService.getRuleGroupByCollectionId.mockResolvedValue({
+      id: 10,
+    } as never)
+    rulesService.getRuleGroup.mockResolvedValue({
+      id: 10,
+      isActive: true,
+      useRules: true,
+      rules: [],
+    } as never)
+    rulesService.ruleGroupUsesTracearr.mockReturnValue(false)
+
+    await collectionWorkerService.execute()
+
+    expect(ruleExecutor.executeForRuleGroups).not.toHaveBeenCalled()
+    expect(collectionHandler.handleMedia).toHaveBeenCalledWith(
+      collection,
+      dueMedia,
+    )
+  })
+
+  it('should suspend destructive actions after an indeterminate rule evaluation', async () => {
+    settings.testConnections.mockResolvedValue(true)
+    const collection = createCollection({
+      arrAction: ServarrAction.DELETE,
+      ruleEvaluationBlocked: true,
+    })
+    collectionRepository.find.mockResolvedValue([collection])
+
+    await collectionWorkerService.execute()
+
+    expect(collectionMediaRepository.find).toHaveBeenCalledTimes(1)
+    expect(rulesService.getRuleGroupByCollectionId).not.toHaveBeenCalled()
+    expect(ruleExecutor.executeForRuleGroups).not.toHaveBeenCalled()
     expect(collectionHandler.handleMedia).not.toHaveBeenCalled()
   })
 

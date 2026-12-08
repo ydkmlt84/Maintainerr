@@ -13,6 +13,7 @@ import { DataSource, IsNull, LessThanOrEqual, Repository } from 'typeorm'
 import cacheManager from '../api/lib/cache'
 import { MediaServerFactory } from '../api/media-server/media-server.factory'
 import { IMediaServerService } from '../api/media-server/media-server.interface'
+import { TracearrApiService } from '../api/tracearr-api/tracearr-api.service'
 import { CollectionsService } from '../collections/collections.service'
 import { Collection } from '../collections/entities/collection.entities'
 import { CollectionMedia } from '../collections/entities/collection_media.entities'
@@ -78,6 +79,7 @@ export class RulesService {
     private readonly ruleMigrationService: RuleMigrationService,
     private readonly eventEmitter: EventEmitter2,
     private readonly logger: MaintainerrLogger,
+    private readonly tracearrApiService: TracearrApiService,
   ) {
     logger.setContext(RulesService.name)
     this.ruleConstants = new RuleConstants()
@@ -118,6 +120,16 @@ export class RulesService {
       if (!settings.tautulli_url || !settings.tautulli_api_key) {
         localConstants.applications = localConstants.applications.filter(
           (el) => el.id !== Application.TAUTULLI,
+        )
+      }
+
+      if (
+        !settings.tracearr_url ||
+        !settings.tracearr_api_key ||
+        !settings.tracearr_server_id
+      ) {
+        localConstants.applications = localConstants.applications.filter(
+          (el) => el.id !== Application.TRACEARR,
         )
       }
     }
@@ -1317,11 +1329,13 @@ export class RulesService {
 
     if (mediaResp) {
       group.rules = await this.getRules(group.id)
-      const ruleComparator = this.ruleComparatorServiceFactory.create()
-      const result = await ruleComparator.executeRulesWithData(
-        group as RulesDto,
-        [mediaResp],
-      )
+      const execute = () =>
+        this.ruleComparatorServiceFactory
+          .create()
+          .executeRulesWithData(group as RulesDto, [mediaResp])
+      const result = this.ruleGroupUsesTracearr(group as RulesDto)
+        ? await this.tracearrApiService.withFreshHistory(execute)
+        : await execute()
 
       if (result) {
         return { code: 1, result: result.stats }
@@ -1331,6 +1345,17 @@ export class RulesService {
     }
 
     return { code: 0, result: 'Invalid input' }
+  }
+
+  public ruleGroupUsesTracearr(rulegroup: RulesDto): boolean {
+    return (rulegroup.rules ?? []).some((rule) => {
+      const parsed =
+        'ruleJson' in rule ? (JSON.parse(rule.ruleJson) as RuleDto) : rule
+      return (
+        parsed.firstVal[0] === Application.TRACEARR ||
+        parsed.lastVal?.[0] === Application.TRACEARR
+      )
+    })
   }
 
   /**

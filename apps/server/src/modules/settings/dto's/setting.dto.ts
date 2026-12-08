@@ -45,6 +45,12 @@ export class SettingDto {
 
   tautulli_api_key: string
 
+  tracearr_url?: string
+
+  tracearr_api_key?: string
+
+  tracearr_server_id?: string
+
   trakt_client_id?: string
 
   trakt_client_secret?: string

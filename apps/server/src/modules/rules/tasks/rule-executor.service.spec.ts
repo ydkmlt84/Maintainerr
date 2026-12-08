@@ -33,6 +33,11 @@ describe('RuleExecutorService', () => {
         items: [],
       }),
     } as unknown as jest.Mocked<PlexApiService>
+    const tracearrApiService = {
+      withFreshHistory: jest
+        .fn()
+        .mockImplementation(async (operation) => operation()),
+    }
 
     const collectionService = {
       getCollection: jest.fn().mockResolvedValue({
@@ -99,6 +104,7 @@ describe('RuleExecutorService', () => {
       rulesService,
       mediaServerFactory,
       plexApiService,
+      tracearrApiService as never,
       collectionService,
       settings,
       comparatorFactory,
@@ -269,6 +275,35 @@ describe('RuleExecutorService', () => {
 
     // Should NOT be re-added as manual
     expect(collectionService.addToCollection).not.toHaveBeenCalled()
+  })
+
+  it('preserves existing indeterminate media and suspends deletion actions', async () => {
+    const { service, collectionService } = createService(MediaServerType.PLEX)
+    service.resultData = []
+    service.statisticsData = []
+    service.indeterminateMediaServerIds = new Set(['m1', 'unknown-new-item'])
+    service.startTime = new Date()
+    collectionService.removeFromCollection.mockResolvedValue({
+      id: 1,
+      title: 'Test Collection',
+      mediaServerId: 'coll-1',
+      manualCollection: false,
+    } as never)
+
+    await (
+      service as unknown as {
+        handleCollection: (ruleGroup: {
+          id: number
+          collectionId: number
+        }) => Promise<Set<string>>
+      }
+    ).handleCollection({ id: 10, collectionId: 1 })
+
+    expect(collectionService.addToCollection).toHaveBeenCalledWith(1, [])
+    expect(collectionService.removeFromCollection).toHaveBeenCalledWith(1, [])
+    expect(collectionService.saveCollection).toHaveBeenCalledWith(
+      expect.objectContaining({ ruleEvaluationBlocked: true }),
+    )
   })
 
   it('emits failed and skips execution when rule group has no library assigned', async () => {

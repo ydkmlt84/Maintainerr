@@ -58,6 +58,7 @@ export const createCollection = (
     handledMediaAmount: 0,
     keepLogsForMonths: 6,
     lastDurationInSeconds: 0,
+    ruleEvaluationBlocked: false,
     manualCollection: false,
     manualCollectionName: undefined,
     radarrSettings: undefined,

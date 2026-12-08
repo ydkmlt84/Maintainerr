@@ -13,6 +13,8 @@ import { SeerrApiService } from '../api/seerr-api/seerr-api.service'
 import { CollectionMediaHandledDto } from '../events/events.dto'
 import { MaintainerrLogger } from '../logging/logs.service'
 import { SettingsService } from '../settings/settings.service'
+import { RulesService } from '../rules/rules.service'
+import { RuleExecutorService } from '../rules/tasks/rule-executor.service'
 import { ExecutionLockService } from '../tasks/execution-lock.service'
 import { TaskBase } from '../tasks/task.base'
 import { TasksService } from '../tasks/tasks.service'
@@ -40,6 +42,8 @@ export class CollectionWorkerService extends TaskBase {
     private readonly collectionsService: CollectionsService,
     protected readonly logger: MaintainerrLogger,
     private readonly executionLock: ExecutionLockService,
+    private readonly rulesService: RulesService,
+    private readonly ruleExecutor: RuleExecutorService,
   ) {
     logger.setContext(CollectionWorkerService.name)
     super(taskService, logger)
@@ -106,15 +110,64 @@ export class CollectionWorkerService extends TaskBase {
           new Date().getTime() - +collection.deleteAfterDays * 86400000,
         )
 
-        const mediaToHandle = await this.collectionMediaRepo.find({
-          where: {
-            collectionId: collection.id,
-            addDate: LessThanOrEqual(dangerDate),
-          },
-        })
+        let mediaToHandle = await this.findDueMedia(collection, dangerDate)
+
+        let currentCollection = collection
+        if (mediaToHandle.length > 0) {
+          const ruleGroup = await this.rulesService.getRuleGroupByCollectionId(
+            collection.id,
+          )
+          if (!ruleGroup && !collection.manualCollection) {
+            this.infoLogger(
+              `Skipping collection '${collection.title}' because its rule group could not be loaded`,
+            )
+            continue
+          }
+          const hydratedRuleGroup = ruleGroup?.id
+            ? await this.rulesService.getRuleGroup(ruleGroup.id)
+            : undefined
+          if (ruleGroup && !hydratedRuleGroup) {
+            this.infoLogger(
+              `Skipping collection '${collection.title}' because its rules could not be loaded`,
+            )
+            continue
+          }
+
+          if (
+            hydratedRuleGroup?.useRules &&
+            this.rulesService.ruleGroupUsesTracearr(hydratedRuleGroup)
+          ) {
+            if (!hydratedRuleGroup.isActive) {
+              this.infoLogger(
+                `Skipping collection '${collection.title}' because its Tracearr rule group is inactive`,
+              )
+              continue
+            }
+            // We already hold rules-collections-lock. Calling the executor
+            // directly avoids reacquiring it while reusing the exact rule and
+            // reconciliation path with a fresh Tracearr snapshot.
+            await this.ruleExecutor.executeForRuleGroups(
+              hydratedRuleGroup.id,
+              new AbortController().signal,
+            )
+            const refreshed = await this.collectionRepo.findOne({
+              where: { id: collection.id },
+            })
+            if (!refreshed) continue
+            currentCollection = refreshed
+            mediaToHandle = await this.findDueMedia(refreshed, dangerDate)
+          }
+        }
+
+        if (currentCollection.ruleEvaluationBlocked) {
+          this.infoLogger(
+            `Skipping collection '${currentCollection.title}' because its latest rule evaluation was incomplete or indeterminate`,
+          )
+          continue
+        }
 
         collectionHandleMediaGroup.push({
-          collection,
+          collection: currentCollection,
           mediaToHandle,
         })
       }
@@ -127,7 +180,7 @@ export class CollectionWorkerService extends TaskBase {
           progressedEvent,
         )
       }
-      progressedEvent.totalCollections = collectionsToHandle.length
+      progressedEvent.totalCollections = collectionHandleMediaGroup.length
       progressedEvent.totalMediaToHandle = collectionHandleMediaGroup.reduce(
         (acc, curr) => acc + curr.mediaToHandle.length,
         0,
@@ -221,6 +274,15 @@ export class CollectionWorkerService extends TaskBase {
         new CollectionHandlerFinishedEventDto('Finished collection handling'),
       )
     }
+  }
+
+  private findDueMedia(collection: Collection, dangerDate: Date) {
+    return this.collectionMediaRepo.find({
+      where: {
+        collectionId: collection.id,
+        addDate: LessThanOrEqual(dangerDate),
+      },
+    })
   }
 
   private infoLogger(message: string) {
