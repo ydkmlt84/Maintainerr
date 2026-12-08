@@ -1,3 +1,34 @@
+# [1.1.0](https://github.com/ydkmlt84/Maintainerr/compare/v1.0.0...v1.1.0) (2026-12-08)
+
+
+### Bug Fixes
+
+* fail closed across Tracearr evaluations ([2147136](https://github.com/ydkmlt84/Maintainerr/commit/2147136df3aa79c115c75a9cc2f2da646c6ef55a))
+* revalidate Tracearr before collection actions ([7ede888](https://github.com/ydkmlt84/Maintainerr/commit/7ede88838e6366c43df7cfea7127dd2a52d2cf52))
+* **ui:** preserve fast refresh boundaries ([ef409d3](https://github.com/ydkmlt84/Maintainerr/commit/ef409d35c2f483592eff228b072abbc0f1e396c1))
+* update semantic-release GitHub plugin configuration ([9790eb1](https://github.com/ydkmlt84/Maintainerr/commit/9790eb1e3c6bc971f26b1a1d60d50d03ce31d6b4))
+
+
+### Features
+
+* add "Recently Added" filter option to media component and update API endpoint handling ([8bd7326](https://github.com/ydkmlt84/Maintainerr/commit/8bd7326badb6640e09a1154844b5904915bd196c))
+* add backend diagnostics and image cache usage endpoints ([8ff2a5e](https://github.com/ydkmlt84/Maintainerr/commit/8ff2a5e33c8d710d83aeb5c71a6d93655c874274))
+* add calendar feature with data retrieval and UI integration ([7ca4682](https://github.com/ydkmlt84/Maintainerr/commit/7ca46822a3a37bc018594f70ad6a7fc36c7587a4))
+* add external URL support for Radarr and Sonarr settings, and introduce image cache ([0ac1276](https://github.com/ydkmlt84/Maintainerr/commit/0ac1276a7c3b7b0c86d876f99cd0f6f9d1eb8098))
+* add fail-closed Tracearr integration ([c32f897](https://github.com/ydkmlt84/Maintainerr/commit/c32f8979b897bdce7427d2bb5866cf67093753c4))
+* add media_id_audit_job_cron to settings and update related interfaces ([83f64b8](https://github.com/ydkmlt84/Maintainerr/commit/83f64b8eb1795b2e2cb93aeaf4d3927c83f5d4e8))
+* add plex trash management functionality and update related settings ([cc03bcf](https://github.com/ydkmlt84/Maintainerr/commit/cc03bcf8a849a7ee7954b10e668c0253f7d3aef0))
+* add stats endpoint and storage summary to collections, add dashbooard ([ed3292a](https://github.com/ydkmlt84/Maintainerr/commit/ed3292a8512621ed18fed62cb76bd42ff3c88227))
+* enhance API interfaces and add media asset retrieval functionality ([3d6c804](https://github.com/ydkmlt84/Maintainerr/commit/3d6c8048b555ae0b67c359f1075996cc401591d9))
+* enhance PlexTrash functionality and improve AddModal interfaces for better user feedback ([3fedb47](https://github.com/ydkmlt84/Maintainerr/commit/3fedb4718154d076ca6af85d224c78240da9a851))
+* expand media management and deletion alerts ([fe8434c](https://github.com/ydkmlt84/Maintainerr/commit/fe8434c51d6a82c18bbf8b0204af791e53b02d50))
+* implement dynamic database path resolution and update UI components for improved styling and functionality ([f32bb9b](https://github.com/ydkmlt84/Maintainerr/commit/f32bb9b9be88df33dd7864b7de858f9a1b256574))
+* integrate Trakt API and add related settings to the application ([4d09916](https://github.com/ydkmlt84/Maintainerr/commit/4d09916a22871deb129f2ae3b39a7cc281f83c27))
+* **overview:** add sorting controls and refresh UI ([a8b34a9](https://github.com/ydkmlt84/Maintainerr/commit/a8b34a909876d0a30b9fe3d03c95262a5905032d))
+* prevent horizontal scrolling when there is no overflow ([a9b4ce1](https://github.com/ydkmlt84/Maintainerr/commit/a9b4ce1210cf33c911ecf8a66b5c8fda82918529))
+* refine media and leaving soon modals ([c60367d](https://github.com/ydkmlt84/Maintainerr/commit/c60367d764ba0e3eeb180cb3e5da13e211828298))
+* update trash overlay styling for improved visibility and user experience ([a186a3c](https://github.com/ydkmlt84/Maintainerr/commit/a186a3cfd2cfe0a2bcfeaaa4400f16a1580a7487))
+
 # 1.0.0 (2026-03-31)
 
 
