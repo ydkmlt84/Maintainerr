@@ -9,7 +9,7 @@ import {
   tracearrServersResponseSchema,
   tracearrUsersPageSchema,
 } from '@maintainerr/contracts'
-import { Injectable } from '@nestjs/common'
+import { forwardRef, Inject, Injectable } from '@nestjs/common'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { MediaServerFactory } from '../media-server/media-server.factory'
 import cacheManager from '../lib/cache'
@@ -58,6 +58,7 @@ export class TracearrApiService {
     new AsyncLocalStorage<TracearrEvaluationSnapshot>()
 
   constructor(
+    @Inject(forwardRef(() => MediaServerFactory))
     private readonly mediaServerFactory: MediaServerFactory,
     private readonly logger: MaintainerrLogger,
   ) {
