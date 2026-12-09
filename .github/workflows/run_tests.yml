@@ -83,21 +83,43 @@ jobs:
       - name: Run UI smoke test
         run: yarn workspace @maintainerr/ui test:smoke
 
+  production_startup_smoke:
+    name: Production startup smoke test
+    needs: guard_manual_run
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v7
+
+      - name: Use Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Build production image
+        run: docker build --tag maintainerr:startup-smoke .
+
+      - name: Verify fresh and migrated database startup
+        run: node tools/production-startup-smoke.mjs maintainerr:startup-smoke
+
   required_tests:
     name: Run integration tests
     if: ${{ always() }}
     needs:
       - run_tests
       - ui_smoke_test
+      - production_startup_smoke
     runs-on: ubuntu-latest
     steps:
       - name: Verify required test jobs
         env:
           NODE_TEST_RESULT: ${{ needs.run_tests.result }}
           UI_SMOKE_RESULT: ${{ needs.ui_smoke_test.result }}
+          STARTUP_SMOKE_RESULT: ${{ needs.production_startup_smoke.result }}
         run: |
-          if [ "$NODE_TEST_RESULT" != "success" ] || [ "$UI_SMOKE_RESULT" != "success" ]; then
+          if [ "$NODE_TEST_RESULT" != "success" ] || [ "$UI_SMOKE_RESULT" != "success" ] || [ "$STARTUP_SMOKE_RESULT" != "success" ]; then
             echo "Node tests: $NODE_TEST_RESULT"
             echo "UI smoke test: $UI_SMOKE_RESULT"
+            echo "Production startup smoke test: $STARTUP_SMOKE_RESULT"
             exit 1
           fi
