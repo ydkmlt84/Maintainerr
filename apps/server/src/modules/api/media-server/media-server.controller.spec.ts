@@ -1,4 +1,8 @@
-import { BadRequestException } from '@nestjs/common'
+import {
+  BadRequestException,
+  NotFoundException,
+  StreamableFile,
+} from '@nestjs/common'
 import { MediaServerController } from './media-server.controller'
 import { MediaServerFactory } from './media-server.factory'
 import { IMediaServerService } from './media-server.interface'
@@ -27,6 +31,7 @@ describe('MediaServerController', () => {
         limit: 50,
       }),
       updateCollectionVisibility: jest.fn().mockResolvedValue(undefined),
+      getImage: jest.fn(),
     } as unknown as jest.Mocked<IMediaServerService>
 
     mockMediaServerFactory = {
@@ -160,6 +165,41 @@ describe('MediaServerController', () => {
       expect(
         mockMediaServerService.updateCollectionVisibility,
       ).toHaveBeenCalledWith(settings)
+    })
+  })
+
+  describe('getImage', () => {
+    it('streams configured media-server artwork with private caching', async () => {
+      const image = {
+        data: Buffer.from([1, 2, 3]),
+        contentType: 'image/jpeg',
+      }
+      mockMediaServerService.getImage.mockResolvedValue(image)
+      const response = { set: jest.fn() }
+
+      const result = await controller.getImage(
+        '/library/metadata/123/thumb/456',
+        response as never,
+      )
+
+      expect(mockMediaServerService.getImage).toHaveBeenCalledWith(
+        '/library/metadata/123/thumb/456',
+      )
+      expect(response.set).toHaveBeenCalledWith({
+        'Content-Type': 'image/jpeg',
+        'Cache-Control': 'private, max-age=3600',
+      })
+      expect(result).toBeInstanceOf(StreamableFile)
+    })
+
+    it('returns not found when artwork is unavailable', async () => {
+      mockMediaServerService.getImage.mockResolvedValue(null)
+
+      await expect(
+        controller.getImage('/library/metadata/123/thumb/456', {
+          set: jest.fn(),
+        } as never),
+      ).rejects.toThrow(NotFoundException)
     })
   })
 })

@@ -5,6 +5,7 @@ import {
   JellyfinSetting,
   MediaServerSwitchPreview,
   MediaServerType,
+  OverviewAnalyticsProvider,
   SwitchMediaServerRequest,
   SwitchMediaServerResponse,
 } from '@maintainerr/contracts'
@@ -48,6 +49,9 @@ interface ISettings {
   seerr_api_key: string
   tautulli_url: string
   tautulli_api_key: string
+  tracearr_url?: string
+  tracearr_server_id?: string
+  overview_analytics_provider: OverviewAnalyticsProvider
   collection_handler_job_cron: string
   rules_handler_job_cron: string
   media_id_audit_job_cron: string

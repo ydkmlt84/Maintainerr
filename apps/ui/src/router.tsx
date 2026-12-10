@@ -18,7 +18,6 @@ const SettingsNotifications = lazy(
 )
 const SettingsPlex = lazy(() => import('./components/Settings/Plex'))
 const SettingsServices = lazy(() => import('./components/Settings/Services'))
-const SettingsTracearr = lazy(() => import('./components/Settings/Tracearr'))
 const CollectionDetailPage = lazy(() => import('./pages/CollectionDetailPage'))
 const CollectionExclusionsPage = lazy(
   () => import('./pages/CollectionExclusionsPage'),
@@ -154,7 +153,7 @@ const router = createBrowserRouter(
             },
             {
               path: 'tracearr',
-              element: page(<SettingsTracearr />),
+              element: <Navigate to="/settings/services" replace />,
             },
             {
               path: 'sonarr',

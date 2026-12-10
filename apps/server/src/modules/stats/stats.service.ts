@@ -4,7 +4,6 @@ import {
   MediaItem,
   MediaItemType,
   MediaItemWithParent,
-  MediaProviderIds,
   EPlexDataType,
 } from '@maintainerr/contracts'
 import { Injectable } from '@nestjs/common'
@@ -20,11 +19,6 @@ import {
   RootFolder,
 } from '../api/servarr-api/interfaces/servarr.interface'
 import { ServarrService } from '../api/servarr-api/servarr.service'
-import {
-  TautulliApiService,
-  TautulliHomeStatRow,
-  TautulliRecentlyAddedItem,
-} from '../api/tautulli-api/tautulli-api.service'
 import { CollectionsService } from '../collections/collections.service'
 import { CollectionLog } from '../collections/entities/collection_log.entities'
 import { CollectionMedia } from '../collections/entities/collection_media.entities'
@@ -37,6 +31,11 @@ import { RuleGroup } from '../rules/entities/rule-group.entities'
 import { Exclusion } from '../rules/entities/exclusion.entities'
 import { SonarrSettings } from '../settings/entities/sonarr_settings.entities'
 import { SettingsService } from '../settings/settings.service'
+import {
+  OverviewAnalyticsResult,
+  OverviewAnalyticsService,
+  OverviewPopularMediaItem,
+} from './overview-analytics.service'
 
 export interface AppStatsResponse {
   rules: number
@@ -46,6 +45,7 @@ export interface AppStatsResponse {
   recentlyAdded: AppRecentlyAddedItem[]
   popularMovies: AppPopularMediaItem[]
   popularTv: AppPopularMediaItem[]
+  overviewAnalytics: OverviewAnalyticsResult
   oldestItems: AppLibraryRankingItem[]
   biggestItems: AppLibraryRankingItem[]
   collections: AppCollectionPreview[]
@@ -75,19 +75,9 @@ interface AppLibraryStats {
   episodeCount?: number
 }
 
-export interface AppRecentlyAddedItem extends MediaItem {
-  tautulliPosterPath?: string
-}
+export type AppRecentlyAddedItem = MediaItem
 
-export interface AppPopularMediaItem {
-  title: string
-  year?: number
-  usersWatched: number
-  totalPlays: number
-  ratingKey: string
-  posterPath?: string
-  backdropPath?: string
-}
+export type AppPopularMediaItem = OverviewPopularMediaItem
 
 export interface AppLibraryRankingItem {
   title: string
@@ -206,87 +196,6 @@ function isPathPrefix(parent: string, child: string): boolean {
   return child.startsWith(`${parent}/`)
 }
 
-function optionalNumber(value: string): number | undefined {
-  if (!value) return undefined
-
-  const number = Number(value)
-  return Number.isFinite(number) ? number : undefined
-}
-
-function optionalUnixDate(value: string): Date | undefined {
-  const seconds = optionalNumber(value)
-  return seconds === undefined ? undefined : new Date(seconds * 1000)
-}
-
-function getTautulliProviderIds(guids: string[]): MediaProviderIds {
-  const providerIds: MediaProviderIds = {}
-
-  for (const guid of guids ?? []) {
-    const match = guid.match(/^(imdb|tmdb|tvdb):\/\/(.+)$/i)
-    if (!match) continue
-
-    const provider = match[1].toLowerCase() as keyof MediaProviderIds
-    providerIds[provider] = [...(providerIds[provider] ?? []), match[2]]
-  }
-
-  return providerIds
-}
-
-export function mapTautulliRecentlyAddedItem(
-  item: TautulliRecentlyAddedItem,
-): AppRecentlyAddedItem | undefined {
-  if (!['movie', 'show', 'season', 'episode'].includes(item.media_type)) {
-    return undefined
-  }
-
-  const audienceRating = optionalNumber(item.audience_rating)
-
-  return {
-    id: item.rating_key,
-    parentId: item.parent_rating_key || undefined,
-    grandparentId: item.grandparent_rating_key || undefined,
-    title: item.title,
-    parentTitle: item.parent_title || undefined,
-    grandparentTitle: item.grandparent_title || undefined,
-    guid: item.guid,
-    type: item.media_type as MediaItemType,
-    addedAt: optionalUnixDate(item.added_at) ?? new Date(0),
-    updatedAt: optionalUnixDate(item.updated_at),
-    providerIds: getTautulliProviderIds(item.guids),
-    mediaSources: [],
-    library: {
-      id: item.section_id,
-      title: item.library_name,
-    },
-    summary: item.summary || undefined,
-    lastViewedAt: optionalUnixDate(item.last_viewed_at),
-    year: optionalNumber(item.year),
-    durationMs: optionalNumber(item.duration),
-    originallyAvailableAt: item.originally_available_at
-      ? new Date(item.originally_available_at)
-      : undefined,
-    contentRating: item.content_rating || undefined,
-    ratings:
-      audienceRating === undefined
-        ? []
-        : [{ source: 'audience', value: audienceRating, type: 'audience' }],
-    userRating: optionalNumber(item.user_rating),
-    genres: (item.genres ?? []).map((name) => ({ name })),
-    childCount: optionalNumber(item.child_count),
-    index: optionalNumber(item.media_index),
-    parentIndex: optionalNumber(item.parent_media_index),
-    collections: item.collections ?? [],
-    labels: item.labels ?? [],
-    tautulliPosterPath:
-      item.media_type === 'episode'
-        ? item.grandparent_thumb || item.parent_thumb || item.thumb || undefined
-        : item.thumb ||
-          item.parent_thumb ||
-          item.grandparent_thumb ||
-          undefined,
-  }
-}
-
 export function mapPlexLibraryRankingItem(
   item: PlexLibraryItem,
 ): AppLibraryRankingItem {
@@ -329,7 +238,7 @@ export class StatsService {
     private readonly mediaServerFactory: MediaServerFactory,
     private readonly plexApiService: PlexApiService,
     private readonly servarrService: ServarrService,
-    private readonly tautulliApiService: TautulliApiService,
+    private readonly overviewAnalyticsService: OverviewAnalyticsService,
     private readonly collectionsService: CollectionsService,
     private readonly plexTrashService: PlexTrashService,
     private readonly settingsService: SettingsService,
@@ -367,7 +276,7 @@ export class StatsService {
       tasks,
     ] = await Promise.all([
       this.getRecentlyAdded(libraries),
-      this.getPopularityStats(),
+      this.overviewAnalyticsService.getAnalytics(),
       this.getLibraryRankings(libraries),
       this.getLeavingSoon(
         undefined,
@@ -386,6 +295,7 @@ export class StatsService {
       recentlyAdded,
       popularMovies: popularity.movies,
       popularTv: popularity.tv,
+      overviewAnalytics: popularity,
       oldestItems: libraryRankings.oldest,
       biggestItems: libraryRankings.biggest,
       collections,
@@ -461,7 +371,7 @@ export class StatsService {
       this.serviceStatusCache &&
       now - this.serviceStatusCache.timestamp < this.serviceStatusCacheMs
     ) {
-      return this.serviceStatusCache.services
+      return this.withCurrentTraktStatus(this.serviceStatusCache.services)
     }
 
     const serviceNames = await this.getConfiguredServiceNames()
@@ -474,14 +384,27 @@ export class StatsService {
 
     this.refreshConfiguredServiceStatus()
 
-    return serviceNames.map((name) => ({
-      name,
-      status:
-        cachedServicesByName.get(name)?.status ??
-        (name === 'Trakt' && !this.settingsService.traktConnected()
-          ? 'Disconnected'
-          : 'Connected'),
-    }))
+    return this.withCurrentTraktStatus(
+      serviceNames.map((name) => ({
+        name,
+        status: cachedServicesByName.get(name)?.status ?? 'Connected',
+      })),
+    )
+  }
+
+  private withCurrentTraktStatus(
+    services: AppConfiguredService[],
+  ): AppConfiguredService[] {
+    return services.map((service) =>
+      service.name === 'Trakt'
+        ? {
+            ...service,
+            status: this.settingsService.traktConnected()
+              ? 'Connected'
+              : 'Disconnected',
+          }
+        : service,
+    )
   }
 
   private async getConfiguredServiceNames(): Promise<string[]> {
@@ -502,25 +425,16 @@ export class StatsService {
       services.push('Radarr')
     }
 
-    if (this.settingsService.tautulliConfigured()) {
-      services.push('Tautulli')
-    }
-
-    if (this.settingsService.seerrConfigured()) {
-      services.push('Seerr')
-    }
-
-    if (this.settingsService.traktConfigured()) {
-      services.push('Trakt')
-    }
+    if (this.settingsService.tautulliConfigured()) services.push('Tautulli')
+    if (this.settingsService.tracearrConfigured()) services.push('Tracearr')
+    if (this.settingsService.seerrConfigured()) services.push('Seerr')
+    if (this.settingsService.traktConfigured()) services.push('Trakt')
 
     return services
   }
 
   private refreshConfiguredServiceStatus(): void {
-    if (this.serviceStatusRefresh !== undefined) {
-      return
-    }
+    if (this.serviceStatusRefresh !== undefined) return
 
     this.serviceStatusRefresh = this.buildConfiguredServiceStatuses()
       .then((services) => {
@@ -540,8 +454,13 @@ export class StatsService {
   > {
     const services: AppConfiguredService[] = []
     const mediaServerType = this.settingsService.getMediaServerType()
-    const getStatus = async (isConnected: Promise<boolean> | boolean) =>
-      (await isConnected) ? 'Connected' : 'Disconnected'
+    const getStatus = async (isConnected: Promise<boolean> | boolean) => {
+      try {
+        return (await isConnected) ? 'Connected' : 'Disconnected'
+      } catch {
+        return 'Disconnected'
+      }
+    }
 
     if (mediaServerType) {
       services.push({
@@ -588,6 +507,17 @@ export class StatsService {
         status: await getStatus(
           this.settingsService
             .testTautulli()
+            .then((result) => result.status === 'OK'),
+        ),
+      })
+    }
+
+    if (this.settingsService.tracearrConfigured()) {
+      services.push({
+        name: 'Tracearr',
+        status: await getStatus(
+          this.settingsService
+            .testTracearr()
             .then((result) => result.status === 'OK'),
         ),
       })
@@ -774,14 +704,6 @@ export class StatsService {
   private async getRecentlyAdded(
     libraries: AppLibraryStats[],
   ): Promise<AppRecentlyAddedItem[]> {
-    const tautulliItems = await this.tautulliApiService.getRecentlyAdded(12)
-
-    if (tautulliItems !== null) {
-      return tautulliItems
-        .map(mapTautulliRecentlyAddedItem)
-        .filter((item): item is MediaItem => item !== undefined)
-    }
-
     const mediaServer = await this.mediaServerFactory.getService()
     const recentItems = (
       await Promise.all(
@@ -803,36 +725,6 @@ export class StatsService {
         (a, b) => new Date(b.addedAt).getTime() - new Date(a.addedAt).getTime(),
       )
       .slice(0, 12)
-  }
-
-  private async getPopularityStats(): Promise<{
-    movies: AppPopularMediaItem[]
-    tv: AppPopularMediaItem[]
-  }> {
-    const homeStats = await this.tautulliApiService.getHomeStats(30, 5)
-    if (!homeStats) return { movies: [], tv: [] }
-
-    const mapRows = (statId: string): AppPopularMediaItem[] =>
-      (homeStats.find((stat) => stat.stat_id === statId)?.rows ?? []).map(
-        (row) => this.mapPopularMediaItem(row),
-      )
-
-    return {
-      movies: mapRows('popular_movies'),
-      tv: mapRows('popular_tv'),
-    }
-  }
-
-  private mapPopularMediaItem(row: TautulliHomeStatRow): AppPopularMediaItem {
-    return {
-      title: row.title,
-      year: optionalNumber(String(row.year ?? '')),
-      usersWatched: optionalNumber(String(row.users_watched ?? '')) ?? 0,
-      totalPlays: optionalNumber(String(row.total_plays ?? '')) ?? 0,
-      ratingKey: String(row.grandparent_rating_key || row.rating_key),
-      posterPath: row.grandparent_thumb || row.thumb || undefined,
-      backdropPath: row.art || undefined,
-    }
   }
 
   private async getLibraryRankings(libraries: AppLibraryStats[]): Promise<{

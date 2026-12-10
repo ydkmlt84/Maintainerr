@@ -1,7 +1,9 @@
 import {
   MediaServerType,
+  OverviewAnalyticsProvider,
   SeerrSetting,
   TautulliSetting,
+  TracearrSetting,
   TraktStatus,
 } from '@maintainerr/contracts'
 import {
@@ -16,6 +18,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'react-toastify'
 import GetApiHandler, { DeleteApiHandler } from '../../../utils/ApiHandler'
 import { logClientError } from '../../../utils/ClientLogger'
+import { usePatchSettings } from '../../../api/settings'
 import Button from '../../Common/Button'
 import LoadingSpinner from '../../Common/LoadingSpinner'
 import Modal from '../../Common/Modal'
@@ -29,8 +32,10 @@ import SingletonSettingsModal, {
   SingletonServiceType,
 } from './SingletonSettingsModal'
 import TraktSettingsModal from './TraktSettingsModal'
+import TracearrSettingsModal from './TracearrSettingsModal'
 
-type ServiceType = 'radarr' | 'sonarr' | SingletonServiceType | 'trakt'
+type ServiceType =
+  'radarr' | 'sonarr' | SingletonServiceType | 'tracearr' | 'trakt'
 type ArrSetting = IRadarrSetting | ISonarrSetting
 
 type DeleteArrResponse =
@@ -75,6 +80,11 @@ const serviceDetails: Record<
     description: 'Plex analytics',
     icon: 'tautulli.svg',
   },
+  tracearr: {
+    name: 'Tracearr',
+    description: 'Media analytics and watch history',
+    icon: 'tracearr.svg',
+  },
   trakt: {
     name: 'Trakt',
     description: 'Discovery and watchlist',
@@ -86,6 +96,8 @@ const basePath = import.meta.env.VITE_BASE_PATH || ''
 
 const isConfigured = (settings?: SeerrSetting | TautulliSetting) =>
   Boolean(settings?.url && settings.api_key)
+const isTracearrConfigured = (settings?: TracearrSetting) =>
+  Boolean(settings?.url && settings.server_id)
 
 const ServiceCard = ({
   type,
@@ -168,6 +180,7 @@ const ServicesSettings = () => {
   const [sonarr, setSonarr] = useState<ISonarrSetting[]>([])
   const [seerr, setSeerr] = useState<SeerrSetting>()
   const [tautulli, setTautulli] = useState<TautulliSetting>()
+  const [tracearr, setTracearr] = useState<TracearrSetting>()
   const [trakt, setTrakt] = useState<TraktStatus>()
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -175,6 +188,34 @@ const ServicesSettings = () => {
   const [editingType, setEditingType] = useState<ServiceType>()
   const [editingArr, setEditingArr] = useState<ArrSetting>()
   const [collectionsInUse, setCollectionsInUse] = useState<ICollection[]>()
+  const [analyticsProvider, setAnalyticsProvider] =
+    useState<OverviewAnalyticsProvider>(
+      globalSettings.overview_analytics_provider ?? 'auto',
+    )
+  const { mutateAsync: updateGlobalSettings, isPending: savingAnalytics } =
+    usePatchSettings()
+
+  const updateAnalyticsProvider = async (
+    provider: OverviewAnalyticsProvider,
+  ) => {
+    const previous = analyticsProvider
+    setAnalyticsProvider(provider)
+    try {
+      const response = await updateGlobalSettings({
+        overview_analytics_provider: provider,
+      })
+      if (response.code !== 1) throw new Error(response.message)
+      toast.success('Overview analytics source updated.')
+    } catch (error) {
+      setAnalyticsProvider(previous)
+      void logClientError(
+        'Failed to update Overview analytics source',
+        error,
+        'Settings.Services.updateAnalyticsProvider',
+      )
+      toast.error('Failed to update Overview analytics source.')
+    }
+  }
 
   const loadSettings = useCallback(async () => {
     try {
@@ -183,6 +224,7 @@ const ServicesSettings = () => {
         Promise<ISonarrSetting[]>,
         Promise<SeerrSetting>,
         Promise<TautulliSetting> | Promise<undefined>,
+        Promise<TracearrSetting>,
         Promise<TraktStatus>,
       ] = [
         GetApiHandler<IRadarrSetting[]>('/settings/radarr'),
@@ -191,6 +233,7 @@ const ServicesSettings = () => {
         supportsTautulli
           ? GetApiHandler<TautulliSetting>('/settings/tautulli')
           : Promise.resolve(undefined),
+        GetApiHandler<TracearrSetting>('/settings/tracearr'),
         GetApiHandler<TraktStatus>('/trakt/status'),
       ]
       const [
@@ -198,12 +241,14 @@ const ServicesSettings = () => {
         sonarrSettings,
         seerrSettings,
         tautulliSettings,
+        tracearrSettings,
         traktSettings,
       ] = await Promise.all(requests)
       setRadarr(radarrSettings)
       setSonarr(sonarrSettings)
       setSeerr(seerrSettings)
       setTautulli(tautulliSettings)
+      setTracearr(tracearrSettings)
       setTrakt(traktSettings)
     } catch (error) {
       setLoadFailed(true)
@@ -268,14 +313,15 @@ const ServicesSettings = () => {
     }
   }
 
-  const deleteSingleton = async (type: SingletonServiceType) => {
+  const deleteSingleton = async (type: SingletonServiceType | 'tracearr') => {
     try {
       const response = await DeleteApiHandler<{ code: 0 | 1; message: string }>(
         `/settings/${type}`,
       )
       if (response.code === 1) {
         if (type === 'seerr') setSeerr(undefined)
-        else setTautulli(undefined)
+        else if (type === 'tautulli') setTautulli(undefined)
+        else setTracearr(undefined)
       } else {
         toast.error(response.message || `Failed to delete ${type} setting.`)
       }
@@ -380,6 +426,15 @@ const ServicesSettings = () => {
                 onDelete={() => void deleteSingleton('tautulli')}
               />
             )}
+            {isTracearrConfigured(tracearr) && tracearr && (
+              <ServiceCard
+                type="tracearr"
+                name="Tracearr"
+                url={tracearr.url}
+                onEdit={() => setEditingType('tracearr')}
+                onDelete={() => void deleteSingleton('tracearr')}
+              />
+            )}
             {trakt?.configured && (
               <ServiceCard
                 type="trakt"
@@ -399,6 +454,7 @@ const ServicesSettings = () => {
               sonarr.length === 0 &&
               !isConfigured(seerr) &&
               !isConfigured(tautulli) &&
+              !isTracearrConfigured(tracearr) &&
               !trakt?.configured && (
                 <li className="col-span-full flex min-h-[12rem] flex-col items-center justify-center rounded-lg border border-dashed border-zinc-600 bg-zinc-800/50 p-6 text-center">
                   <ServerIcon className="h-8 w-8 text-zinc-500" />
@@ -417,6 +473,36 @@ const ServicesSettings = () => {
               )}
           </ul>
         )}
+
+        <div className="section mt-6 rounded-lg bg-zinc-800 p-5 ring-1 ring-zinc-700">
+          <h4 className="text-base font-semibold text-white">
+            Overview analytics source
+          </h4>
+          <p className="mt-1 text-sm text-zinc-400">
+            Controls popular movies and TV on Overview only. It does not change
+            rule providers or Recently Added.
+          </p>
+          <div className="form-input-field mt-4 max-w-md">
+            <select
+              aria-label="Overview analytics source"
+              value={analyticsProvider}
+              disabled={savingAnalytics}
+              onChange={(event) =>
+                void updateAnalyticsProvider(
+                  event.target.value as OverviewAnalyticsProvider,
+                )
+              }
+            >
+              <option value="auto">Auto (prefer Tautulli)</option>
+              <option value="tautulli">Tautulli</option>
+              <option value="tracearr">Tracearr</option>
+            </select>
+          </div>
+          <p className="mt-2 text-xs text-zinc-500">
+            Tracearr popular-media analytics require Tracearr 3.2 or newer;
+            older supported versions remain available to rules.
+          </p>
+        </div>
       </div>
 
       {chooserOpen && (
@@ -432,6 +518,7 @@ const ServicesSettings = () => {
                 (type === 'seerr' && isConfigured(seerr)) ||
                 (type === 'tautulli' &&
                   (!supportsTautulli || isConfigured(tautulli))) ||
+                (type === 'tracearr' && isTracearrConfigured(tracearr)) ||
                 (type === 'trakt' && trakt?.configured)
               return (
                 <button
@@ -509,6 +596,16 @@ const ServicesSettings = () => {
           onUpdate={(setting) => {
             if (editingType === 'seerr') setSeerr(setting)
             else setTautulli(setting)
+            closeEditor()
+          }}
+        />
+      )}
+      {editingType === 'tracearr' && (
+        <TracearrSettingsModal
+          settings={tracearr}
+          onCancel={closeEditor}
+          onUpdate={(setting) => {
+            setTracearr(setting)
             closeEditor()
           }}
         />

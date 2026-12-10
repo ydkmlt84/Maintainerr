@@ -156,6 +156,12 @@ export class PlexAdapterService implements IMediaServerService {
     return PlexMapper.metadataToMediaItem(metadata)
   }
 
+  async getImage(
+    path: string,
+  ): Promise<{ data: Buffer; contentType: string } | null> {
+    return this.plexApi.getImage(path)
+  }
+
   async getChildrenMetadata(parentId: string): Promise<MediaItem[]> {
     const children = await this.plexApi.getChildrenMetadata(parentId)
     if (!children) return []

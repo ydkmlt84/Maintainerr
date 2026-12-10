@@ -59,20 +59,28 @@ interface AppStats {
   tasks?: AppTaskStats[]
   configuredServices?: AppConfiguredService[]
   recentActivity?: AppRecentActivityItem[]
+  overviewAnalytics?: OverviewAnalyticsStatus
 }
 
-type AppRecentlyAddedItem = MediaItem & {
-  tautulliPosterPath?: string
-}
+type AppRecentlyAddedItem = MediaItem
 
 interface RankedMediaItem {
   title: string
-  ratingKey: string
   posterPath?: string
   backdropPath?: string
 }
 
+interface OverviewAnalyticsStatus {
+  preference: 'auto' | 'tautulli' | 'tracearr'
+  activeProvider?: 'tautulli' | 'tracearr'
+  state: 'available' | 'unconfigured' | 'unavailable' | 'unsupported'
+  message?: string
+  metric: 'unique_viewers'
+}
+
 interface AppPopularMediaItem extends RankedMediaItem {
+  id: string
+  tmdbId?: number
   year?: number
   usersWatched: number
   totalPlays: number
@@ -250,9 +258,9 @@ const formatBytes = (value?: number): string => {
 const formatNumber = (value?: number): string =>
   value == null ? '--' : value.toLocaleString()
 
-const getTautulliImageUrl = (path?: string): string | undefined =>
+const getMediaServerImageUrl = (path?: string): string | undefined =>
   path
-    ? `${API_BASE_PATH}/api/tautulli/image?path=${encodeURIComponent(path)}`
+    ? `${API_BASE_PATH}/api/media-server/image?path=${encodeURIComponent(path)}`
     : undefined
 
 const formatRelativeTime = (
@@ -988,7 +996,6 @@ const Overview = () => {
                   subtitle={`${item.library}${item.year ? ` - ${item.year}` : ''}`}
                   mediaType={item.type}
                   posterType={item.type === 'movie' ? 'movie' : 'show'}
-                  posterUrl={getTautulliImageUrl(item.posterPath)}
                   trashOverlay
                   onPosterClick={
                     mediaType
@@ -1052,7 +1059,6 @@ const Overview = () => {
               posterType={getPosterType(item)}
               mediaServerId={item.id}
               tmdbId={getTmdbId(item)}
-              posterUrl={getTautulliImageUrl(item.tautulliPosterPath)}
               onPosterClick={() =>
                 setMediaDetails({
                   id: item.id,
@@ -1073,10 +1079,12 @@ const Overview = () => {
           <PopularMediaPanel
             title="Most Popular Movies"
             items={stats?.popularMovies ?? []}
+            mediaType="movie"
           />
           <PopularMediaPanel
             title="Most Popular TV Shows"
             items={stats?.popularTv ?? []}
+            mediaType="show"
           />
         </div>
 
@@ -1524,7 +1532,8 @@ const getServiceSettingsRoute = (name: string): string => {
     case 'radarr':
       return '/settings/radarr'
     case 'tautulli':
-      return '/settings/tautulli'
+    case 'tracearr':
+      return '/settings/services'
     case 'seerr':
       return '/settings/seerr'
     case 'trakt':
@@ -2060,15 +2069,18 @@ const DashboardPoster = ({
 const PopularMediaPanel = ({
   title,
   items,
+  mediaType,
 }: {
   title: string
   items: AppPopularMediaItem[]
+  mediaType: 'movie' | 'show'
 }) => {
   return (
     <RankedMediaPanel
       title={title}
       metricLabel="Users"
       items={items}
+      mediaType={mediaType}
       formatMetric={(item) => item.usersWatched.toString()}
     />
   )
@@ -2078,16 +2090,38 @@ function RankedMediaPanel<T extends RankedMediaItem>({
   title,
   metricLabel,
   items,
+  mediaType,
   formatMetric,
 }: {
   title: string
   metricLabel: string
   items: T[]
+  mediaType?: 'movie' | 'show'
   formatMetric: (item: T) => string
 }) {
   const featured = items[0]
-  const posterUrl = getTautulliImageUrl(featured?.posterPath)
-  const backdropUrl = getTautulliImageUrl(featured?.backdropPath)
+  const featuredTmdbId =
+    featured && 'tmdbId' in featured
+      ? (featured.tmdbId as number | undefined)
+      : undefined
+  const posterUrl =
+    featuredTmdbId && mediaType
+      ? getTmdbImageUrl({
+          scope: 'library',
+          variant: 'poster',
+          type: mediaType,
+          tmdbId: featuredTmdbId,
+        })
+      : getMediaServerImageUrl(featured?.posterPath)
+  const backdropUrl =
+    featuredTmdbId && mediaType
+      ? getTmdbImageUrl({
+          scope: 'library',
+          variant: 'backdrop',
+          type: mediaType,
+          tmdbId: featuredTmdbId,
+        })
+      : getMediaServerImageUrl(featured?.backdropPath)
 
   return (
     <section className="relative min-h-52 overflow-hidden rounded-lg border border-zinc-700 bg-zinc-900 shadow-lg shadow-black/20">
@@ -2131,7 +2165,13 @@ function RankedMediaPanel<T extends RankedMediaItem>({
             <ol className="divide-y divide-zinc-700/70">
               {items.map((item, index) => (
                 <li
-                  key={`${item.ratingKey}-${index}`}
+                  key={`${
+                    'id' in item
+                      ? String(item.id)
+                      : 'ratingKey' in item
+                        ? String(item.ratingKey)
+                        : item.title
+                  }-${index}`}
                   className="grid h-7 grid-cols-[1.25rem_minmax(0,1fr)_4.5rem] items-center gap-1 text-sm"
                 >
                   <span className="text-right text-xs text-zinc-500">

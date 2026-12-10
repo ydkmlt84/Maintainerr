@@ -207,7 +207,6 @@ export class SettingsController {
     if (!(settings instanceof Settings)) return settings
     return {
       url: settings.tracearr_url ?? '',
-      api_key: '',
       server_id: settings.tracearr_server_id ?? undefined,
     }
   }

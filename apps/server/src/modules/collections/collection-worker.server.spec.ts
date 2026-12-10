@@ -51,6 +51,7 @@ describe('CollectionWorkerService', () => {
     ruleExecutor = unitRef.get(RuleExecutorService)
 
     executionLock.acquire.mockResolvedValue(jest.fn())
+    settings.testMediaServerConnection.mockResolvedValue(true)
     collectionMediaRepository.find.mockResolvedValue([])
     rulesService.getRuleGroupByCollectionId.mockResolvedValue({
       id: 10,
@@ -62,6 +63,7 @@ describe('CollectionWorkerService', () => {
       rules: [],
     } as never)
     rulesService.ruleGroupUsesTracearr.mockReturnValue(false)
+    rulesService.ruleGroupUsesWatchHistoryProvider.mockReturnValue(false)
   })
 
   it('should abort if another instance is running', async () => {
@@ -72,8 +74,8 @@ describe('CollectionWorkerService', () => {
     expect(executionLock.acquire).not.toHaveBeenCalled()
   })
 
-  it('should abort if testing connection fails', async () => {
-    settings.testConnections.mockResolvedValue(false)
+  it('should abort if the required media server connection fails', async () => {
+    settings.testMediaServerConnection.mockResolvedValue(false)
 
     await collectionWorkerService.execute()
 
@@ -82,8 +84,6 @@ describe('CollectionWorkerService', () => {
   })
 
   it('should not handle media for Do Nothing collections', async () => {
-    settings.testConnections.mockResolvedValue(true)
-
     const collection = createCollection({
       arrAction: ServarrAction.DO_NOTHING,
     })
@@ -99,7 +99,6 @@ describe('CollectionWorkerService', () => {
   })
 
   it('recovers a blocked Tracearr collection after successful revalidation', async () => {
-    settings.testConnections.mockResolvedValue(true)
     const collection = createCollection({ ruleEvaluationBlocked: true })
     const refreshedCollection = createCollection({
       ...collection,
@@ -119,6 +118,7 @@ describe('CollectionWorkerService', () => {
       rules: [],
     } as never)
     rulesService.ruleGroupUsesTracearr.mockReturnValue(true)
+    rulesService.ruleGroupUsesWatchHistoryProvider.mockReturnValue(true)
 
     await collectionWorkerService.execute()
 
@@ -130,7 +130,6 @@ describe('CollectionWorkerService', () => {
   })
 
   it('does not act when fresh evaluation fails or becomes indeterminate', async () => {
-    settings.testConnections.mockResolvedValue(true)
     const collection = createCollection({ ruleEvaluationBlocked: false })
     const blocked = createCollection({
       ...collection,
@@ -150,6 +149,7 @@ describe('CollectionWorkerService', () => {
       rules: [],
     } as never)
     rulesService.ruleGroupUsesTracearr.mockReturnValue(true)
+    rulesService.ruleGroupUsesWatchHistoryProvider.mockReturnValue(true)
 
     await collectionWorkerService.execute()
 
@@ -158,7 +158,6 @@ describe('CollectionWorkerService', () => {
   })
 
   it('uses reconciled membership after new playback is observed', async () => {
-    settings.testConnections.mockResolvedValue(true)
     const collection = createCollection({ ruleEvaluationBlocked: false })
     const dueMedia = createCollectionMedia(collection)
     collectionRepository.find.mockResolvedValue([collection])
@@ -176,6 +175,7 @@ describe('CollectionWorkerService', () => {
       rules: [],
     } as never)
     rulesService.ruleGroupUsesTracearr.mockReturnValue(true)
+    rulesService.ruleGroupUsesWatchHistoryProvider.mockReturnValue(true)
 
     await collectionWorkerService.execute()
 
@@ -184,7 +184,6 @@ describe('CollectionWorkerService', () => {
   })
 
   it('does not re-evaluate existing non-Tracearr collections', async () => {
-    settings.testConnections.mockResolvedValue(true)
     const collection = createCollection({ ruleEvaluationBlocked: false })
     const dueMedia = createCollectionMedia(collection)
     collectionRepository.find.mockResolvedValue([collection])
@@ -199,6 +198,7 @@ describe('CollectionWorkerService', () => {
       rules: [],
     } as never)
     rulesService.ruleGroupUsesTracearr.mockReturnValue(false)
+    rulesService.ruleGroupUsesWatchHistoryProvider.mockReturnValue(false)
 
     await collectionWorkerService.execute()
 
@@ -210,7 +210,6 @@ describe('CollectionWorkerService', () => {
   })
 
   it('should suspend destructive actions after an indeterminate rule evaluation', async () => {
-    settings.testConnections.mockResolvedValue(true)
     const collection = createCollection({
       arrAction: ServarrAction.DELETE,
       ruleEvaluationBlocked: true,
@@ -226,7 +225,6 @@ describe('CollectionWorkerService', () => {
   })
 
   it('should handle media for collection and trigger availability syncs', async () => {
-    settings.testConnections.mockResolvedValue(true)
     settings.seerrConfigured.mockReturnValue(true)
 
     const collection = createCollection({
@@ -243,5 +241,47 @@ describe('CollectionWorkerService', () => {
     expect(executionLock.acquire).toHaveBeenCalled()
     expect(collectionHandler.handleMedia).toHaveBeenCalled()
     expect(seerrApi.api.post).toHaveBeenCalled()
+  })
+
+  it('does not let an unrelated analytics outage block collection actions', async () => {
+    const collection = createCollection({ arrAction: ServarrAction.DELETE })
+    const collectionMedia = createCollectionMedia(collection)
+    collectionRepository.find.mockResolvedValue([collection])
+    collectionMediaRepository.find.mockResolvedValue([collectionMedia])
+
+    await collectionWorkerService.execute()
+
+    expect(settings.testConnections).not.toHaveBeenCalled()
+    expect(settings.testTautulli).not.toHaveBeenCalled()
+    expect(settings.testTracearr).not.toHaveBeenCalled()
+    expect(collectionHandler.handleMedia).toHaveBeenCalledWith(
+      collection,
+      collectionMedia,
+    )
+  })
+
+  it('skips only a collection whose selected Radarr service is unavailable', async () => {
+    const blockedCollection = createCollection({ radarrSettingsId: 7 })
+    const healthyCollection = createCollection()
+    collectionRepository.find.mockResolvedValue([
+      blockedCollection,
+      healthyCollection,
+    ])
+    collectionMediaRepository.find
+      .mockResolvedValueOnce([createCollectionMedia(blockedCollection)])
+      .mockResolvedValueOnce([createCollectionMedia(healthyCollection)])
+    settings.testRadarr.mockResolvedValue({
+      status: 'NOK',
+      code: 0,
+      message: 'Unavailable',
+    })
+
+    await collectionWorkerService.execute()
+
+    expect(collectionHandler.handleMedia).toHaveBeenCalledTimes(1)
+    expect(collectionHandler.handleMedia).toHaveBeenCalledWith(
+      healthyCollection,
+      expect.anything(),
+    )
   })
 })
