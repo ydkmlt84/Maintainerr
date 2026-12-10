@@ -398,6 +398,40 @@ export class PlexApiService {
     )
   }
 
+  public async getImage(
+    path: string,
+  ): Promise<{ data: Buffer; contentType: string } | null> {
+    if (!path) return null
+
+    if (!/^\/library\/metadata\/\d+\/(?:thumb|art)\/\d+$/.test(path)) {
+      return null
+    }
+
+    try {
+      const response = await this.plexClient.getRaw<ArrayBuffer>(path, {
+        responseType: 'arraybuffer',
+      })
+      const contentType = response.headers['content-type']
+
+      if (
+        typeof contentType === 'string' &&
+        !contentType.startsWith('image/')
+      ) {
+        return null
+      }
+
+      return {
+        data: Buffer.from(response.data),
+        contentType:
+          typeof contentType === 'string' ? contentType : 'image/jpeg',
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      this.logger.debug(`Couldn't fetch Plex image ${path}: ${message}`)
+      return null
+    }
+  }
+
   public async getDiscoverDataUserState(
     metaDataRatingKey: string,
   ): Promise<any> {

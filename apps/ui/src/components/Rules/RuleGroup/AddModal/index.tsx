@@ -334,10 +334,15 @@ const AddModal = (props: AddModal) => {
     scrollStore.getServerSnapshot,
   )
 
-  const tautulliEnabled =
-    constants?.applications?.some((x) => x.id == Application.TAUTULLI) ?? false
   const seerrEnabled =
     constants?.applications?.some((x) => x.id == Application.SEERR) ?? false
+  const usesWatchHistoryProvider = rules.some(
+    (rule) =>
+      Number(rule.firstVal[0]) === Application.TAUTULLI ||
+      Number(rule.firstVal[0]) === Application.TRACEARR ||
+      Number(rule.lastVal?.[0]) === Application.TAUTULLI ||
+      Number(rule.lastVal?.[0]) === Application.TRACEARR,
+  )
 
   function updateLibraryId(value: string) {
     if (!libraries) {
@@ -1152,17 +1157,17 @@ const AddModal = (props: AddModal) => {
                       </div>
                     </div>
 
-                    {isPlex && tautulliEnabled && useRulesEnabled && (
+                    {usesWatchHistoryProvider && useRulesEnabled && (
                       <div className="flex flex-row items-center justify-between py-2 md:py-4">
                         <label
                           htmlFor="tautulli_watched_percent_override"
                           className="text-label text-left"
                         >
-                          Tautulli watched percent override
+                          Watched percentage override
                           <p className="text-xs font-normal">
-                            Overrides the configured Watched Percent in
-                            Tautulli, which is used to determine when media is
-                            counted as watched
+                            Overrides the watched threshold used by supported
+                            watch-history providers when deciding whether media
+                            counts as watched
                           </p>
                         </label>
                         <div className="form-input">

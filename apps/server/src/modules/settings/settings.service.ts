@@ -3,6 +3,7 @@ import {
   JellyfinSetting,
   MaintainerrEvent,
   MediaServerType,
+  OverviewAnalyticsProvider,
   SeerrSetting,
   TautulliSetting,
   TracearrSetting,
@@ -21,6 +22,9 @@ import { ServarrService } from '../api/servarr-api/servarr.service'
 import { TautulliApiService } from '../api/tautulli-api/tautulli-api.service'
 import { TracearrApiService } from '../api/tracearr-api/tracearr-api.service'
 import { MaintainerrLogger } from '../logging/logs.service'
+import { Application } from '../rules/constants/rules.constants'
+import { RuleDto } from '../rules/dtos/rule.dto'
+import { Rules } from '../rules/entities/rules.entities'
 import {
   DeleteRadarrSettingResponseDto,
   RadarrSettingRawDto,
@@ -85,6 +89,8 @@ export class SettingsService implements SettingDto {
 
   tracearr_server_id?: string
 
+  overview_analytics_provider: OverviewAnalyticsProvider
+
   trakt_client_id?: string
 
   trakt_client_secret?: string
@@ -128,6 +134,8 @@ export class SettingsService implements SettingDto {
     private readonly radarrSettingsRepo: Repository<RadarrSettings>,
     @InjectRepository(SonarrSettings)
     private readonly sonarrSettingsRepo: Repository<SonarrSettings>,
+    @InjectRepository(Rules)
+    private readonly rulesRepo: Repository<Rules>,
     private readonly eventEmitter: EventEmitter2,
     private readonly logger: MaintainerrLogger,
   ) {
@@ -162,6 +170,8 @@ export class SettingsService implements SettingDto {
       this.tracearr_url = settingsDb?.tracearr_url
       this.tracearr_api_key = settingsDb?.tracearr_api_key
       this.tracearr_server_id = settingsDb?.tracearr_server_id
+      this.overview_analytics_provider =
+        settingsDb?.overview_analytics_provider ?? 'auto'
       this.trakt_client_id = settingsDb?.trakt_client_id
       this.trakt_client_secret = settingsDb?.trakt_client_secret
       this.trakt_access_token = settingsDb?.trakt_access_token
@@ -409,7 +419,14 @@ export class SettingsService implements SettingDto {
     setting: TracearrSetting,
   ): Promise<BasicResponseDto> {
     try {
-      const config = { url: setting.url, apiKey: setting.api_key }
+      const config = this.resolveTracearrConfig(setting)
+      if (!config) {
+        return {
+          status: 'NOK',
+          code: 0,
+          message: 'An API key is required for a new Tracearr URL',
+        }
+      }
       const connection = await this.tracearr.testConnection(config)
       if (connection.status !== 'OK') return connection
 
@@ -443,11 +460,11 @@ export class SettingsService implements SettingDto {
       await this.saveSettings({
         ...current,
         tracearr_url: setting.url,
-        tracearr_api_key: setting.api_key,
+        tracearr_api_key: config.apiKey,
         tracearr_server_id: serverId,
       })
       this.tracearr_url = setting.url
-      this.tracearr_api_key = setting.api_key
+      this.tracearr_api_key = config.apiKey
       this.tracearr_server_id = serverId
       this.initTracearr()
       return { status: 'OK', code: 1, message: 'Success' }
@@ -459,6 +476,25 @@ export class SettingsService implements SettingDto {
 
   public async removeTracearrSetting(): Promise<BasicResponseDto> {
     try {
+      const dependentRules = (await this.rulesRepo.find()).filter((rule) => {
+        try {
+          const parsed = JSON.parse(rule.ruleJson) as RuleDto
+          return (
+            parsed.firstVal?.[0] === Application.TRACEARR ||
+            parsed.lastVal?.[0] === Application.TRACEARR
+          )
+        } catch {
+          return false
+        }
+      })
+      if (dependentRules.length > 0) {
+        return {
+          status: 'NOK',
+          code: 0,
+          message: `Tracearr is used by ${dependentRules.length} configured rule${dependentRules.length === 1 ? '' : 's'}. Update those rules before removing the service.`,
+        }
+      }
+
       const current = await this.settingsRepo.findOne({ where: {} })
       await this.saveSettings({
         ...current,
@@ -487,6 +523,19 @@ export class SettingsService implements SettingDto {
           }
         : undefined,
     )
+  }
+
+  private resolveTracearrConfig(setting: TracearrSetting) {
+    const apiKey =
+      setting.api_key?.trim() ||
+      (setting.url === this.tracearr_url ? this.tracearr_api_key : undefined)
+    return apiKey
+      ? {
+          url: setting.url,
+          apiKey,
+          serverId: setting.server_id,
+        }
+      : undefined
   }
 
   public async saveTraktConfiguration(
@@ -1003,6 +1052,19 @@ export class SettingsService implements SettingDto {
 
   public async updateSettings(settings: Settings): Promise<BasicResponseDto> {
     if (
+      !['auto', 'tautulli', 'tracearr'].includes(
+        settings.overview_analytics_provider ?? 'auto',
+      )
+    ) {
+      return {
+        status: 'NOK',
+        code: 0,
+        message: 'Invalid Overview analytics provider',
+      }
+    }
+    settings.overview_analytics_provider ??= 'auto'
+
+    if (
       !this.cronIsValid(settings.collection_handler_job_cron) ||
       !this.cronIsValid(settings.rules_handler_job_cron) ||
       !this.cronIsValid(settings.media_id_audit_job_cron) ||
@@ -1121,11 +1183,7 @@ export class SettingsService implements SettingDto {
     setting?: TracearrSetting,
   ): Promise<BasicResponseDto> {
     const config = setting
-      ? {
-          url: setting.url,
-          apiKey: setting.api_key,
-          serverId: setting.server_id,
-        }
+      ? this.resolveTracearrConfig(setting)
       : this.tracearr_url && this.tracearr_api_key
         ? {
             url: this.tracearr_url,
@@ -1148,11 +1206,8 @@ export class SettingsService implements SettingDto {
   }
 
   public getTracearrServers(setting: TracearrSetting) {
-    return this.tracearr.getServers({
-      url: setting.url,
-      apiKey: setting.api_key,
-      serverId: setting.server_id,
-    })
+    const config = this.resolveTracearrConfig(setting)
+    return config ? this.tracearr.getServers(config) : []
   }
 
   public async testRadarr(
@@ -1304,11 +1359,11 @@ export class SettingsService implements SettingDto {
   }
 
   public seerrConfigured(): boolean {
-    return this.seerr_url !== null && this.seerr_api_key !== null
+    return Boolean(this.seerr_url && this.seerr_api_key)
   }
 
   public tautulliConfigured(): boolean {
-    return this.tautulli_url !== null && this.tautulli_api_key !== null
+    return Boolean(this.tautulli_url && this.tautulli_api_key)
   }
 
   public tracearrConfigured(): boolean {

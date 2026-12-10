@@ -112,6 +112,12 @@ export interface IMediaServerService {
   getMetadata(itemId: string): Promise<MediaItem | undefined>
 
   /**
+   * Fetch artwork through the configured media server without exposing its
+   * credentials to the browser.
+   */
+  getImage?(path: string): Promise<{ data: Buffer; contentType: string } | null>
+
+  /**
    * Get child items (seasons for shows, episodes for seasons).
    */
   getChildrenMetadata(parentId: string): Promise<MediaItem[]>

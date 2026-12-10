@@ -22,13 +22,17 @@ import {
   Delete,
   Get,
   Logger,
+  NotFoundException,
   Param,
   ParseIntPipe,
   Post,
   Put,
   Query,
+  Res,
+  StreamableFile,
   UseGuards,
 } from '@nestjs/common'
+import { Response } from 'express'
 import { ZodValidationPipe } from 'nestjs-zod'
 import { z } from 'zod'
 import { MediaServerSetupGuard } from './guards'
@@ -130,6 +134,22 @@ export class MediaServerController {
   async getMetadata(@Param('id') id: string): Promise<MediaItem | undefined> {
     const mediaServer = await this.mediaServerFactory.getService()
     return mediaServer.getMetadata(id)
+  }
+
+  @Get('image')
+  async getImage(
+    @Query('path') path: string,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<StreamableFile> {
+    const mediaServer = await this.mediaServerFactory.getService()
+    const image = await mediaServer.getImage?.(path)
+    if (!image) throw new NotFoundException('Media server image not found')
+
+    response.set({
+      'Content-Type': image.contentType,
+      'Cache-Control': 'private, max-age=3600',
+    })
+    return new StreamableFile(image.data)
   }
 
   @Get('meta/:id/children')

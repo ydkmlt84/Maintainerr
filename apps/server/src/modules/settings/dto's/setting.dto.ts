@@ -1,4 +1,7 @@
-import { MediaServerType } from '@maintainerr/contracts'
+import {
+  MediaServerType,
+  OverviewAnalyticsProvider,
+} from '@maintainerr/contracts'
 
 export class SettingDto {
   id: number
@@ -50,6 +53,8 @@ export class SettingDto {
   tracearr_api_key?: string
 
   tracearr_server_id?: string
+
+  overview_analytics_provider: OverviewAnalyticsProvider
 
   trakt_client_id?: string
 

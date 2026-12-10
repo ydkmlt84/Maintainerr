@@ -199,4 +199,78 @@ describe('TracearrApiService', () => {
     expect(await service.prefetchHistory()).toBe(false)
     expect(service.getHistoryIndex()).toBeUndefined()
   })
+
+  it('requests managed-server top media with the documented viewer ranking', async () => {
+    const request = jest
+      .spyOn(ExternalApiService.prototype, 'getRawWithoutCache')
+      .mockResolvedValue({
+        data: {
+          data: [
+            {
+              media_id: '55555555-5555-4555-8555-555555555555',
+              media_type: 'movie',
+              title: 'Movie',
+              year: 2026,
+              imdb_id: null,
+              tmdb_id: 123,
+              tvdb_id: null,
+              plays: 5,
+              watch_time_ms: 60000,
+              unique_users: 3,
+              last_watched_day: '2026-12-01',
+            },
+          ],
+          meta: { nextCursor: null, pageSize: 5 },
+        },
+      } as never)
+    const service = new TracearrApiService(factory as never, logger as never)
+    service.init({
+      url: 'http://tracearr',
+      apiKey: 'secret',
+      serverId: SERVER_ID,
+    })
+
+    await expect(service.getTopMedia('movie')).resolves.toMatchObject({
+      status: 'supported',
+      items: [{ tmdb_id: 123, unique_users: 3 }],
+    })
+    expect(request).toHaveBeenCalledWith('/top-media', {
+      params: {
+        media_type: 'movie',
+        days: 30,
+        server_id: SERVER_ID,
+        sort: 'viewers',
+        pageSize: 5,
+      },
+    })
+  })
+
+  it('caches only a direct 404 as unsupported and invalidates it on config change', async () => {
+    const unsupported = Object.assign(new Error('Not found'), {
+      isAxiosError: true,
+      response: { status: 404 },
+    })
+    const request = jest
+      .spyOn(ExternalApiService.prototype, 'getRawWithoutCache')
+      .mockRejectedValue(unsupported)
+    const service = new TracearrApiService(factory as never, logger as never)
+    const config = {
+      url: 'http://tracearr',
+      apiKey: 'secret',
+      serverId: SERVER_ID,
+    }
+    service.init(config)
+
+    await expect(service.getTopMedia('movie')).resolves.toEqual({
+      status: 'unsupported',
+    })
+    await expect(service.getTopMedia('show')).resolves.toEqual({
+      status: 'unsupported',
+    })
+    expect(request).toHaveBeenCalledTimes(1)
+
+    service.init(config)
+    await service.getTopMedia('movie')
+    expect(request).toHaveBeenCalledTimes(2)
+  })
 })

@@ -9,7 +9,9 @@ const serviceUrlSchema = z
 
 export const tracearrConnectionSchema = z.object({
   url: serviceUrlSchema,
-  api_key: z.string().trim().min(1, 'API key is required'),
+  // Empty/omitted keys allow edits to reuse the stored secret. The server only
+  // permits that when the submitted URL still matches the saved connection.
+  api_key: z.string().trim().optional(),
 })
 
 export type TracearrConnection = z.infer<typeof tracearrConnectionSchema>

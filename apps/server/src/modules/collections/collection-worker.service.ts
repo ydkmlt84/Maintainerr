@@ -65,12 +65,11 @@ export class CollectionWorkerService extends TaskBase {
     const release = await this.executionLock.acquire('rules-collections-lock')
 
     try {
-      // Start actual task
-      const appStatus = await this.settings.testConnections()
-
-      if (!appStatus) {
+      // Collection actions always need the managed media server, but unrelated
+      // configured services must not gate the entire maintenance run.
+      if (!(await this.settings.testMediaServerConnection())) {
         this.infoLogger(
-          'Not all applications are reachable.. Skipping collection handling',
+          'The media server is unreachable. Skipping collection handling',
         )
         this.eventEmitter.emit(
           MaintainerrEvent.CollectionHandler_Finished,
@@ -114,6 +113,10 @@ export class CollectionWorkerService extends TaskBase {
 
         let currentCollection = collection
         if (mediaToHandle.length > 0) {
+          if (!(await this.collectionDependenciesAvailable(collection))) {
+            continue
+          }
+
           const ruleGroup = await this.rulesService.getRuleGroupByCollectionId(
             collection.id,
           )
@@ -135,11 +138,13 @@ export class CollectionWorkerService extends TaskBase {
 
           if (
             hydratedRuleGroup?.useRules &&
-            this.rulesService.ruleGroupUsesTracearr(hydratedRuleGroup)
+            this.rulesService.ruleGroupUsesWatchHistoryProvider(
+              hydratedRuleGroup,
+            )
           ) {
             if (!hydratedRuleGroup.isActive) {
               this.infoLogger(
-                `Skipping collection '${collection.title}' because its Tracearr rule group is inactive`,
+                `Skipping collection '${collection.title}' because its watch-history rule group is inactive`,
               )
               continue
             }
@@ -274,6 +279,45 @@ export class CollectionWorkerService extends TaskBase {
         new CollectionHandlerFinishedEventDto('Finished collection handling'),
       )
     }
+  }
+
+  private async collectionDependenciesAvailable(
+    collection: Collection,
+  ): Promise<boolean> {
+    if (
+      collection.radarrSettingsId != null &&
+      (await this.settings.testRadarr(collection.radarrSettingsId)).status !==
+        'OK'
+    ) {
+      this.infoLogger(
+        `Skipping collection '${collection.title}' because its selected Radarr service is unavailable`,
+      )
+      return false
+    }
+
+    if (
+      collection.sonarrSettingsId != null &&
+      (await this.settings.testSonarr(collection.sonarrSettingsId)).status !==
+        'OK'
+    ) {
+      this.infoLogger(
+        `Skipping collection '${collection.title}' because its selected Sonarr service is unavailable`,
+      )
+      return false
+    }
+
+    if (
+      collection.forceSeerr &&
+      this.settings.seerrConfigured() &&
+      (await this.settings.testSeerr()).status !== 'OK'
+    ) {
+      this.infoLogger(
+        `Skipping collection '${collection.title}' because its required Seerr service is unavailable`,
+      )
+      return false
+    }
+
+    return true
   }
 
   private findDueMedia(collection: Collection, dangerDate: Date) {

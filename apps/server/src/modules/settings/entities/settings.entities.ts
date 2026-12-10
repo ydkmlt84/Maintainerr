@@ -1,4 +1,7 @@
-import { MediaServerType } from '@maintainerr/contracts'
+import {
+  MediaServerType,
+  OverviewAnalyticsProvider,
+} from '@maintainerr/contracts'
 import { CronExpression } from '@nestjs/schedule'
 import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm'
 import { SettingDto } from "../dto's/setting.dto"
@@ -79,6 +82,9 @@ export class Settings implements SettingDto {
 
   @Column({ nullable: true })
   tracearr_server_id?: string
+
+  @Column({ type: 'varchar', nullable: false, default: 'auto' })
+  overview_analytics_provider: OverviewAnalyticsProvider
 
   // Trakt integration
   @Column({ nullable: true })

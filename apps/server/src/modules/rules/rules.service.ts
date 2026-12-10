@@ -1348,12 +1348,26 @@ export class RulesService {
   }
 
   public ruleGroupUsesTracearr(rulegroup: RulesDto): boolean {
+    return this.ruleGroupUsesApplication(rulegroup, Application.TRACEARR)
+  }
+
+  public ruleGroupUsesWatchHistoryProvider(rulegroup: RulesDto): boolean {
+    return (
+      this.ruleGroupUsesApplication(rulegroup, Application.TAUTULLI) ||
+      this.ruleGroupUsesApplication(rulegroup, Application.TRACEARR)
+    )
+  }
+
+  private ruleGroupUsesApplication(
+    rulegroup: RulesDto,
+    application: Application,
+  ): boolean {
     return (rulegroup.rules ?? []).some((rule) => {
       const parsed =
         'ruleJson' in rule ? (JSON.parse(rule.ruleJson) as RuleDto) : rule
       return (
-        parsed.firstVal[0] === Application.TRACEARR ||
-        parsed.lastVal?.[0] === Application.TRACEARR
+        parsed.firstVal[0] === application ||
+        parsed.lastVal?.[0] === application
       )
     })
   }

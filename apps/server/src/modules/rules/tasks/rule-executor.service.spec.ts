@@ -5,6 +5,7 @@ import { MediaServerFactory } from '../../api/media-server/media-server.factory'
 import { PlexApiService } from '../../api/plex-api/plex-api.service'
 import { CollectionsService } from '../../collections/collections.service'
 import { SettingsService } from '../../settings/settings.service'
+import { Application } from '../constants/rules.constants'
 import { RuleComparatorServiceFactory } from '../helpers/rule.comparator.service'
 import { RulesService } from '../rules.service'
 import { RuleExecutorProgressService } from './rule-executor-progress.service'
@@ -75,8 +76,10 @@ describe('RuleExecutorService', () => {
       testSonarr: jest.fn().mockResolvedValue({ status: 'OK' }),
       testSeerr: jest.fn().mockResolvedValue({ status: 'OK' }),
       testTautulli: jest.fn().mockResolvedValue({ status: 'OK' }),
+      testTracearr: jest.fn().mockResolvedValue({ status: 'OK' }),
       seerrConfigured: jest.fn().mockReturnValue(true),
       tautulliConfigured: jest.fn().mockReturnValue(true),
+      tracearrConfigured: jest.fn().mockReturnValue(true),
       testSetup: jest.fn().mockResolvedValue(true),
     } as unknown as jest.Mocked<SettingsService>
 
@@ -368,5 +371,119 @@ describe('RuleExecutorService', () => {
     expect(settings.testRadarr).toHaveBeenCalledWith(1)
     expect(settings.testSonarr).not.toHaveBeenCalled()
     expect(settings.testConnections).not.toHaveBeenCalled()
+  })
+
+  it('runs Tracearr-only rules without testing unavailable Tautulli', async () => {
+    const { service, rulesService, settings } = createService(
+      MediaServerType.PLEX,
+    )
+    settings.testTautulli.mockResolvedValue({ status: 'NOK', code: 0 })
+    rulesService.getRuleGroup.mockResolvedValue({
+      id: 77,
+      name: 'Tracearr rules',
+      isActive: true,
+      libraryId: '1',
+      dataType: 'movie',
+      useRules: true,
+      collection: {},
+      rules: [
+        {
+          ruleJson: JSON.stringify({
+            firstVal: [Application.TRACEARR, 0],
+            action: 0,
+          }),
+        },
+      ],
+    } as never)
+    rulesService.getRuleGroupById.mockResolvedValue({
+      id: 77,
+      collectionId: 1,
+    } as never)
+
+    const ruleGroup = await rulesService.getRuleGroup(77)
+    const allowed = await (
+      service as unknown as {
+        testRuleGroupConnections: (group: unknown) => Promise<boolean>
+      }
+    ).testRuleGroupConnections(ruleGroup)
+
+    expect(allowed).toBe(true)
+    expect(settings.testTracearr).toHaveBeenCalledTimes(1)
+    expect(settings.testTautulli).not.toHaveBeenCalled()
+  })
+
+  it('runs Tautulli-only rules without testing unavailable Tracearr', async () => {
+    const { service, rulesService, settings } = createService(
+      MediaServerType.PLEX,
+    )
+    settings.testTracearr.mockResolvedValue({ status: 'NOK', code: 0 })
+    rulesService.getRuleGroup.mockResolvedValue({
+      id: 77,
+      name: 'Tautulli rules',
+      isActive: true,
+      libraryId: '1',
+      dataType: 'movie',
+      useRules: true,
+      collection: {},
+      rules: [
+        {
+          ruleJson: JSON.stringify({
+            firstVal: [Application.TAUTULLI, 0],
+            action: 0,
+          }),
+        },
+      ],
+    } as never)
+    rulesService.getRuleGroupById.mockResolvedValue({
+      id: 77,
+      collectionId: 1,
+    } as never)
+
+    const ruleGroup = await rulesService.getRuleGroup(77)
+    const allowed = await (
+      service as unknown as {
+        testRuleGroupConnections: (group: unknown) => Promise<boolean>
+      }
+    ).testRuleGroupConnections(ruleGroup)
+
+    expect(allowed).toBe(true)
+    expect(settings.testTautulli).toHaveBeenCalledTimes(1)
+    expect(settings.testTracearr).not.toHaveBeenCalled()
+  })
+
+  it('fails safely when a mixed-provider rule group loses one dependency', async () => {
+    const { service, rulesService, settings, collectionService } =
+      createService(MediaServerType.PLEX)
+    settings.testTracearr.mockResolvedValue({ status: 'NOK', code: 0 })
+    rulesService.getRuleGroup.mockResolvedValue({
+      id: 77,
+      name: 'Mixed rules',
+      isActive: true,
+      libraryId: '1',
+      dataType: 'movie',
+      useRules: true,
+      collection: {},
+      rules: [
+        {
+          ruleJson: JSON.stringify({
+            firstVal: [Application.TAUTULLI, 0],
+            lastVal: [Application.TRACEARR, 0],
+            action: 0,
+          }),
+        },
+      ],
+    } as never)
+
+    const ruleGroup = await rulesService.getRuleGroup(77)
+    const allowed = await (
+      service as unknown as {
+        testRuleGroupConnections: (group: unknown) => Promise<boolean>
+      }
+    ).testRuleGroupConnections(ruleGroup)
+
+    expect(allowed).toBe(false)
+    expect(settings.testTautulli).toHaveBeenCalledTimes(1)
+    expect(settings.testTracearr).toHaveBeenCalledTimes(1)
+    expect(collectionService.removeFromCollection).not.toHaveBeenCalled()
   })
 })

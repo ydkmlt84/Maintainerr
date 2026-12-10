@@ -7,9 +7,13 @@ import {
   tracearrRecentlyAddedPageSchema,
   TracearrServer,
   tracearrServersResponseSchema,
+  TracearrTopMediaRecord,
+  tracearrTopMediaResponseSchema,
   tracearrUsersPageSchema,
 } from '@maintainerr/contracts'
 import { forwardRef, Inject, Injectable } from '@nestjs/common'
+import axios from 'axios'
+import { ZodError } from 'zod'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { MediaServerFactory } from '../media-server/media-server.factory'
 import cacheManager from '../lib/cache'
@@ -44,6 +48,15 @@ interface TracearrEvaluationSnapshot {
   episodeIds: Map<string, Promise<string[]>>
 }
 
+export type TracearrTopMediaResult =
+  | { status: 'supported'; items: TracearrTopMediaRecord[] }
+  | { status: 'unsupported' }
+  | {
+      status: 'unavailable'
+      reason: 'authentication' | 'connection' | 'invalid-response' | 'upstream'
+      message: string
+    }
+
 @Injectable()
 export class TracearrApiService {
   private api?: TracearrApi
@@ -52,6 +65,8 @@ export class TracearrApiService {
   private usernamesByUserId?: Map<string, string[]>
   private sweep?: Promise<boolean>
   private generation = 0
+  private topMediaCapability?: 'supported' | 'unsupported'
+  private topMediaFailureSignature?: string
   private failedGeneration?: number
   private episodeIds = new Map<string, Promise<string[]>>()
   private readonly evaluationSnapshot =
@@ -77,6 +92,8 @@ export class TracearrApiService {
     this.episodeIds.clear()
     this.generation += 1
     this.failedGeneration = undefined
+    this.topMediaCapability = undefined
+    this.topMediaFailureSignature = undefined
     cacheManager.getCache('tracearr')?.flush()
   }
 
@@ -194,6 +211,64 @@ export class TracearrApiService {
       () => (this.sweep = undefined),
     )
     return this.sweep
+  }
+
+  async getTopMedia(
+    mediaType: 'movie' | 'show',
+  ): Promise<TracearrTopMediaResult> {
+    if (!this.api || !this.config?.serverId) {
+      return {
+        status: 'unavailable',
+        reason: 'connection',
+        message: 'Tracearr is not configured with a managed server',
+      }
+    }
+    if (this.topMediaCapability === 'unsupported') {
+      return { status: 'unsupported' }
+    }
+
+    try {
+      const response = await this.api.getRawWithoutCache<unknown>(
+        '/top-media',
+        {
+          params: {
+            media_type: mediaType,
+            days: 30,
+            server_id: this.config.serverId,
+            sort: 'viewers',
+            pageSize: 5,
+          },
+        },
+      )
+      const parsed = tracearrTopMediaResponseSchema.parse(response.data)
+      this.topMediaCapability = 'supported'
+      this.topMediaFailureSignature = undefined
+      return { status: 'supported', items: parsed.data }
+    } catch (error) {
+      const status = axios.isAxiosError(error)
+        ? error.response?.status
+        : undefined
+      if (status === 404) {
+        this.topMediaCapability = 'unsupported'
+        return { status: 'unsupported' }
+      }
+
+      const reason =
+        status === 401 || status === 403
+          ? 'authentication'
+          : error instanceof ZodError
+            ? 'invalid-response'
+            : axios.isAxiosError(error) && !error.response
+              ? 'connection'
+              : 'upstream'
+      const message = this.safeMessage(error)
+      const signature = `${reason}:${status ?? ''}:${message}`
+      if (signature !== this.topMediaFailureSignature) {
+        this.logger.warn(`Tracearr popular media unavailable: ${message}`)
+        this.topMediaFailureSignature = signature
+      }
+      return { status: 'unavailable', reason, message }
+    }
   }
 
   async withFreshHistory<T>(operation: () => Promise<T>): Promise<T> {

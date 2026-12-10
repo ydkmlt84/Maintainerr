@@ -430,22 +430,10 @@ const getSpotlightTypeLabel = (item: MediaItem): string => {
 }
 
 const SpotlightThumbnail = ({ item }: { item: MediaItem }) => {
-  const [plexPosterFailed, setPlexPosterFailed] = useState(false)
   const [tmdbPosterFailed, setTmdbPosterFailed] = useState(false)
+  const [mediaServerPosterFailed, setMediaServerPosterFailed] = useState(false)
   const tmdbId = getSpotlightTmdbId(item)
   const posterType = item.type === 'movie' ? 'movie' : 'show'
-  const plexPosterId =
-    item.type === 'season'
-      ? item.id
-      : item.type === 'episode'
-        ? item.grandparentId
-        : undefined
-  const plexPosterUrl = plexPosterId
-    ? `${API_BASE_PATH}/api/tautulli/image?path=${encodeURIComponent(
-        `/library/metadata/${plexPosterId}/thumb/0`,
-      )}`
-    : undefined
-
   const tmdbPosterUrl = tmdbId
     ? getTmdbImageUrl({
         scope: 'library',
@@ -454,25 +442,38 @@ const SpotlightThumbnail = ({ item }: { item: MediaItem }) => {
         tmdbId,
       })
     : undefined
+  const mediaServerPosterId =
+    item.type === 'episode' ? item.grandparentId || item.id : item.id
+  const mediaServerPosterUrl = mediaServerPosterId
+    ? `${API_BASE_PATH}/api/media-server/image?path=${encodeURIComponent(
+        `/library/metadata/${mediaServerPosterId}/thumb/0`,
+      )}`
+    : undefined
 
   useEffect(() => {
     queueMicrotask(() => {
-      setPlexPosterFailed(false)
       setTmdbPosterFailed(false)
+      setMediaServerPosterFailed(false)
     })
-  }, [plexPosterUrl, tmdbPosterUrl])
+  }, [mediaServerPosterUrl, tmdbPosterUrl])
 
-  return (plexPosterUrl && !plexPosterFailed) ||
-    (tmdbPosterUrl && !tmdbPosterFailed) ? (
+  const posterUrl =
+    tmdbPosterUrl && !tmdbPosterFailed
+      ? tmdbPosterUrl
+      : mediaServerPosterUrl && !mediaServerPosterFailed
+        ? mediaServerPosterUrl
+        : undefined
+
+  return posterUrl ? (
     <img
-      src={plexPosterUrl && !plexPosterFailed ? plexPosterUrl : tmdbPosterUrl}
+      src={posterUrl}
       alt=""
       className="h-[4.5rem] w-12 flex-shrink-0 rounded-md object-cover shadow shadow-black/30"
       onError={() => {
-        if (plexPosterUrl && !plexPosterFailed) {
-          setPlexPosterFailed(true)
-        } else {
+        if (posterUrl === tmdbPosterUrl) {
           setTmdbPosterFailed(true)
+        } else {
+          setMediaServerPosterFailed(true)
         }
       }}
     />

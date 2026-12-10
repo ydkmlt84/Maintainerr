@@ -71,6 +71,10 @@ class PlexApi {
     }
   }
 
+  async getRaw<T>(uri: string, config: AxiosRequestConfig = {}) {
+    return this.axios.get<T>(uri, config)
+  }
+
   /**
    * Queries all items with the given options, will fetch all pages.
    *

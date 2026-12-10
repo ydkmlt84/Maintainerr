@@ -115,13 +115,15 @@ function rewindTracearrMigrations(volume) {
       const Database = fromApp('better-sqlite3');
       const db = new Database('/opt/data/maintainerr.sqlite');
       db.transaction(() => {
+        db.exec('ALTER TABLE "settings" DROP COLUMN "overview_analytics_provider"');
         db.exec('ALTER TABLE "collection" DROP COLUMN "ruleEvaluationBlocked"');
         db.exec('ALTER TABLE "settings" DROP COLUMN "tracearr_server_id"');
         db.exec('ALTER TABLE "settings" DROP COLUMN "tracearr_api_key"');
         db.exec('ALTER TABLE "settings" DROP COLUMN "tracearr_url"');
-        db.prepare('DELETE FROM "migrations" WHERE "name" IN (?, ?)').run(
+        db.prepare('DELETE FROM "migrations" WHERE "name" IN (?, ?, ?)').run(
           'AddTracearrSettings1788134400000',
           'AddRuleEvaluationBlocked1788134400001',
+          'AddOverviewAnalyticsProvider1796688000000',
         );
       })();
       db.close();
@@ -139,13 +141,15 @@ function verifyTracearrMigrations(volume) {
       const db = new Database('/opt/data/maintainerr.sqlite', { readonly: true });
       const settings = db.prepare('PRAGMA table_info("settings")').all().map((row) => row.name);
       const collections = db.prepare('PRAGMA table_info("collection")').all().map((row) => row.name);
-      const migrations = db.prepare('SELECT "name" FROM "migrations" WHERE "name" IN (?, ?)').all(
+      const migrations = db.prepare('SELECT "name" FROM "migrations" WHERE "name" IN (?, ?, ?)').all(
         'AddTracearrSettings1788134400000',
         'AddRuleEvaluationBlocked1788134400001',
+        'AddOverviewAnalyticsProvider1796688000000',
       ).map((row) => row.name);
       const valid = ['tracearr_url', 'tracearr_api_key', 'tracearr_server_id'].every((name) => settings.includes(name))
+        && settings.includes('overview_analytics_provider')
         && collections.includes('ruleEvaluationBlocked')
-        && migrations.length === 2;
+        && migrations.length === 3;
       db.close();
       if (!valid) process.exit(1);
       console.log('Tracearr migrations verified');

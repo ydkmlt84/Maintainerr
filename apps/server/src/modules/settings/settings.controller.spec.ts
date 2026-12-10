@@ -98,6 +98,19 @@ describe('SettingsController', () => {
         },
       },
       {
+        name: 'Tracearr',
+        method: 'getTracearrSetting' as const,
+        entityOverrides: {
+          tracearr_url: 'http://tracearr.local',
+          tracearr_api_key: 'must-not-be-returned',
+          tracearr_server_id: '11111111-1111-4111-8111-111111111111',
+        },
+        expected: {
+          url: 'http://tracearr.local',
+          server_id: '11111111-1111-4111-8111-111111111111',
+        },
+      },
+      {
         name: 'Seerr',
         method: 'getSeerrSetting' as const,
         entityOverrides: {
@@ -136,6 +149,7 @@ describe('SettingsController', () => {
 
     it.each([
       { name: 'Tautulli', method: 'getTautulliSetting' as const },
+      { name: 'Tracearr', method: 'getTracearrSetting' as const },
       { name: 'Seerr', method: 'getSeerrSetting' as const },
       { name: 'Jellyfin', method: 'getJellyfinSetting' as const },
     ])(

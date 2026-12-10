@@ -68,4 +68,46 @@ describe('PlexApiService metadata errors', () => {
       uri: '/library/sections/2/emptyTrash',
     })
   })
+
+  it('fetches a validated Plex metadata image without exposing the token', async () => {
+    const plexClient = {
+      getRaw: jest.fn().mockResolvedValue({
+        data: Uint8Array.from([1, 2, 3]).buffer,
+        headers: { 'content-type': 'image/jpeg' },
+      }),
+    } as unknown as Mocked<PlexApi>
+    ;(
+      service as unknown as {
+        plexClient: Mocked<PlexApi>
+      }
+    ).plexClient = plexClient
+
+    await expect(
+      service.getImage('/library/metadata/123/thumb/456'),
+    ).resolves.toEqual({
+      data: Buffer.from([1, 2, 3]),
+      contentType: 'image/jpeg',
+    })
+    expect(plexClient.getRaw).toHaveBeenCalledWith(
+      '/library/metadata/123/thumb/456',
+      { responseType: 'arraybuffer' },
+    )
+  })
+
+  it('rejects paths outside the Plex metadata artwork namespace', async () => {
+    const plexClient = {
+      getRaw: jest.fn(),
+    } as unknown as Mocked<PlexApi>
+    ;(
+      service as unknown as {
+        plexClient: Mocked<PlexApi>
+      }
+    ).plexClient = plexClient
+
+    await expect(service.getImage('/identity')).resolves.toBeNull()
+    await expect(
+      service.getImage('/library/metadata/123/../../identity'),
+    ).resolves.toBeNull()
+    expect(plexClient.getRaw).not.toHaveBeenCalled()
+  })
 })
