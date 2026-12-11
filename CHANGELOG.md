@@ -1,3 +1,15 @@
+# [1.2.0](https://github.com/ydkmlt84/Maintainerr/compare/v1.1.0...v1.2.0) (2026-12-11)
+
+
+### Bug Fixes
+
+* restore Tracearr production bootstrap ([47b49da](https://github.com/ydkmlt84/Maintainerr/commit/47b49da3047116dcdfb23ef2a3f5154c825661df))
+
+
+### Features
+
+* add first-class Tracearr analytics support ([5368a45](https://github.com/ydkmlt84/Maintainerr/commit/5368a45032bb8f1e15cafd3cbae751ba46810f81))
+
 # [1.1.0](https://github.com/ydkmlt84/Maintainerr/compare/v1.0.0...v1.1.0) (2026-12-08)
 
 
