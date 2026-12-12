@@ -2035,7 +2035,7 @@ __metadata:
     axios: "npm:^1.20.0"
     axios-retry: "npm:^4.5.0"
     better-sqlite3: "npm:^12.11.1"
-    chalk: "npm:^4.1.2"
+    chalk: "npm:^6.0.1"
     cron: "npm:^4.4.0"
     cron-validator: "npm:^1.4.0"
     email-templates: "npm:13.0.1"
@@ -6331,6 +6331,13 @@ __metadata:
   version: 5.6.2
   resolution: "chalk@npm:5.6.2"
   checksum: 10c0/99a4b0f0e7991796b1e7e3f52dceb9137cae2a9dfc8fc0784a550dc4c558e15ab32ed70b14b21b52beb2679b4892b41a0aa44249bcb996f01e125d58477c6976
+  languageName: node
+  linkType: hard
+
+"chalk@npm:^6.0.1":
+  version: 6.0.1
+  resolution: "chalk@npm:6.0.1"
+  checksum: 10c0/4c58238fa874f531b5201bf99ebd374742be31f8e306c7783d930856aec305f2dea3e07531a8805b2a7ba92807296e39ced52e9f673703e0264d96e83998a429
   languageName: node
   linkType: hard
 
