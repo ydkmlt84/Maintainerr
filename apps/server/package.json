@@ -42,7 +42,7 @@
     "axios-retry": "^4.5.0",
     "better-sqlite3": "^12.11.1",
     "chalk": "^4.1.2",
-    "cron": "^4.4.2",
+    "cron": "4.4.0",
     "cron-validator": "^1.4.0",
     "email-templates": "13.0.1",
     "http-terminator": "^3.2.0",
