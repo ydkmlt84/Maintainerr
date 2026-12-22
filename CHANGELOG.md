@@ -1,3 +1,11 @@
+## [1.2.1](https://github.com/ydkmlt84/Maintainerr/compare/v1.2.0...v1.2.1) (2026-12-22)
+
+### Bug Fixes
+
+* **ci:** use Node 26.13 for semantic release ([74fd528](https://github.com/ydkmlt84/Maintainerr/commit/74fd5280b038141261b93af418b3af46af4a12f3))
+* **deps:** restore CI-compatible tooling versions ([183fd75](https://github.com/ydkmlt84/Maintainerr/commit/183fd750f205365ee93e7c945071f585e419889a))
+* release collection-log cleanup correction ([64152b3](https://github.com/ydkmlt84/Maintainerr/commit/64152b36e6889579351962b9bdf53b1b28f1aedf))
+
 # [1.2.0](https://github.com/ydkmlt84/Maintainerr/compare/v1.1.0...v1.2.0) (2026-12-11)
 
 
