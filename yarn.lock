@@ -2030,7 +2030,7 @@ __metadata:
     axios-retry: "npm:^4.5.0"
     better-sqlite3: "npm:^12.11.1"
     chalk: "npm:^4.1.2"
-    cron: "npm:4.4.0"
+    cron: "npm:4.4.2"
     cron-validator: "npm:^1.4.0"
     email-templates: "npm:13.0.1"
     eslint: "npm:^9.39.5"
@@ -2078,7 +2078,7 @@ __metadata:
     "@tailwindcss/forms": "npm:^0.5.11"
     "@tailwindcss/typography": "npm:^0.5.20"
     "@tanstack/eslint-plugin-query": "npm:^5.108.7"
-    "@tanstack/react-query": "npm:^5.108.7"
+    "@tanstack/react-query": "npm:^5.108.9"
     "@types/lodash-es": "npm:^4.17.12"
     "@types/node": "npm:^22"
     "@types/react": "npm:^19.3.3"
@@ -2103,12 +2103,12 @@ __metadata:
     prettier-plugin-tailwindcss: "npm:^0.8.1"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
-    react-hook-form: "npm:^7.93.0"
+    react-hook-form: "npm:^7.94.0"
     react-markdown: "npm:10.1.0"
     react-router-dom: "npm:^7.18.7"
     react-select: "npm:^5.10.2"
     react-toastify: "npm:^11.2.0"
-    react-tooltip: "npm:^6.0.13"
+    react-tooltip: "npm:^6.0.14"
     reconnecting-eventsource: "npm:^1.6.5"
     tailwindcss: "npm:^3.4.19"
     typescript: "npm:^5.9.3"
@@ -4186,25 +4186,25 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tanstack/query-core@npm:5.108.7":
-  version: 5.108.7
-  resolution: "@tanstack/query-core@npm:5.108.7"
-  checksum: 10c0/9205cbd14ecd24cdfa2efd7b3a849d4718d636588f0ee5f6c35a329535335021305a708a5b09bdb72ada636cf55d834594541c07897e1dd9e6ee6945c3543aa7
+"@tanstack/query-core@npm:5.108.9":
+  version: 5.108.9
+  resolution: "@tanstack/query-core@npm:5.108.9"
+  checksum: 10c0/d6a8dd6de4fd5bc8b4cb46d738dea3788d485f7077e00627c432a32eb361bcfe82770e949e627d3a6035bc7c519252cbadef46a36c7c89a45dd39c63553dd790
   languageName: node
   linkType: hard
 
-"@tanstack/react-query@npm:^5.108.7":
-  version: 5.108.7
-  resolution: "@tanstack/react-query@npm:5.108.7"
+"@tanstack/react-query@npm:^5.108.9":
+  version: 5.108.9
+  resolution: "@tanstack/react-query@npm:5.108.9"
   dependencies:
-    "@tanstack/query-core": "npm:5.108.7"
+    "@tanstack/query-core": "npm:5.108.9"
   peerDependencies:
     "@types/react": ^18 || ^19
     react: ^18 || ^19
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10c0/43890f46444d0da6f26cd310b5acca50b4c2678e80657621097f1a7f0a75e82b6a59bc7281ed8f0c4561f1cca3f22b9fe47c54f5fe5088c250bd184bd269ed66
+  checksum: 10c0/d47a65023fdb5f2dcd9d9581d049be1be04651ffc1a6b03e170f1a2ac30ed8b88ade8a87fe50332e95115ccb21a4fe71fd4a9038f08ec653313cb0ebcc5eb077
   languageName: node
   linkType: hard
 
@@ -7429,6 +7429,16 @@ __metadata:
     "@types/luxon": "npm:~3.7.0"
     luxon: "npm:~3.7.0"
   checksum: 10c0/e3762fda4a9a2404ac2e54e1104a3c6c695747e14b2321bbc5531aa1192c75a319075695fcaf68b6927e0ffd877b5454f314c680f6586db1a78b2c25b76b8a32
+  languageName: node
+  linkType: hard
+
+"cron@npm:4.4.2":
+  version: 4.4.2
+  resolution: "cron@npm:4.4.2"
+  dependencies:
+    "@types/luxon": "npm:~3.7.0"
+    luxon: "npm:~3.7.0"
+  checksum: 10c0/a526b1cfcaaa32c2ed8ad515fa8ef49f43abcbbea877358cba1a6eec4ad5ac21e893bae65401a7c841e7285f2252fd92d73f6871878df2b77fa106ad300a3fd5
   languageName: node
   linkType: hard
 
@@ -14810,16 +14820,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-hook-form@npm:^7.93.0":
-  version: 7.93.0
-  resolution: "react-hook-form@npm:7.93.0"
+"react-hook-form@npm:^7.94.0":
+  version: 7.94.0
+  resolution: "react-hook-form@npm:7.94.0"
   peerDependencies:
     "@types/react": "*"
     react: ^16.8.0 || ^17 || ^18 || ^19
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10c0/488309377a88221a75395db38ee5068118323f45cd174aa2fe1d3bc298df150c5de7f5b565e3a91ac4992b17efc4d7d2ef1d38d134f0c0f55ca80a1fbde6b070
+  checksum: 10c0/766c6901b8fcacd2ef59c8756bc453ebbfb6d6e5db01bb3189a851d92c7873bb7c762e01501fd08a711e31eff834c6a3e0252740f325a37b336af0d57ed58cd5
   languageName: node
   linkType: hard
 
@@ -14931,16 +14941,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-tooltip@npm:^6.0.13":
-  version: 6.0.13
-  resolution: "react-tooltip@npm:6.0.13"
+"react-tooltip@npm:^6.0.14":
+  version: 6.0.14
+  resolution: "react-tooltip@npm:6.0.14"
   dependencies:
     "@floating-ui/dom": "npm:^1.7.6"
     clsx: "npm:2.1.1"
   peerDependencies:
     react: ">=16.14.0"
     react-dom: ">=16.14.0"
-  checksum: 10c0/dc2beae60b83d9f68da6e576f12050ce8be10b7ba9e6742dc0dbe5ed5ed5f078137b5273ab25350c90dc10bddc7bb73bbb6cafa5255f0dc5ab32af3ea5732f06
+  checksum: 10c0/6071aa79d87061a2f285472f9afa970f6d8ab20c2a75b1573d9233d7396b78dd6431299850b727b165116df7a257d6a04ee7e7448c8126b49cc34c3d9297e2bf
   languageName: node
   linkType: hard
 
